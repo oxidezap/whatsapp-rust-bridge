@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.27.0...v0.27.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **proto:** retain SDK app-state fields in JavaScript ([#195](https://github.com/oxidezap/whatsapp-rust-bridge/issues/195)) ([364bd57](https://github.com/oxidezap/whatsapp-rust-bridge/commit/364bd570e35eac077f766eea4e150029790a3286))
+
 ## [0.27.0](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.26.9...v0.27.0) (2026-11-30)
 
 
