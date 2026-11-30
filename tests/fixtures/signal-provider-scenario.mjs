@@ -60,6 +60,7 @@ function memoryStore(rows) {
     async set(store, key, value) { if (store === 'sender_key' && rejectSenderKeyWrites) throw Error('synthetic sender-key write failure'); rows.set(`${store}:${key}`, value.slice()); },
     async delete(store, key) { rows.delete(`${store}:${key}`); },
     async commitPatch() { throw Error('unexpected appstate'); },
+    async commitSnapshot() { throw Error('unexpected snapshot'); },
     async touchTcTokenSenderTimestamp() { throw Error('unexpected token'); },
     async storeReceivedTcToken() { throw Error('unexpected token'); },
   };

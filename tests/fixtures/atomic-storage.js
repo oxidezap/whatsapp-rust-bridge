@@ -22,6 +22,10 @@ function index(next, key, item) {
   if (!entries.includes(item)) entries.push(item)
   next.set(key, encode(entries))
 }
+function writeStateAndMacs(next, name, state, entries) {
+  for (const [key, bytes] of entries) next.set(`mutation_mac:${key}`, bytes.slice())
+  next.set(`sync_version:${name}`, state.slice())
+}
 return {
   async get(store, key) { return backing.rows.get(`${store}:${key}`)?.slice() ?? null },
   async set(store, key, bytes) { backing.rows.set(`${store}:${key}`, bytes.slice()) },
@@ -29,13 +33,27 @@ return {
   async commitPatch(name, state, removed, added, maintainIndex) {
     transaction(next => {
       for (const key of removed) next.delete(`mutation_mac:${key}`)
-      for (const [key, bytes] of added) next.set(`mutation_mac:${key}`, bytes.slice())
-      next.set(`sync_version:${name}`, state.slice())
+      writeStateAndMacs(next, name, state, added)
       if (maintainIndex) {
         const entries = new Set(decode(next.get('meta:mutation_mac_keys')) ?? [])
         for (const key of removed) entries.delete(key)
         for (const [key] of added) entries.add(key)
         next.set('meta:mutation_mac_keys', encode([...entries]))
+      }
+    })
+  },
+  async commitSnapshot(name, state, entries, maintainIndex) {
+    transaction(next => {
+      const prefix = `${name}:`
+      for (const key of next.keys()) {
+        if (key.startsWith(`mutation_mac:${prefix}`)) next.delete(key)
+      }
+      writeStateAndMacs(next, name, state, entries)
+      if (maintainIndex) {
+        const prior = decode(next.get('meta:mutation_mac_keys')) ?? []
+        const keys = new Set(prior.filter(key => !key.startsWith(prefix)))
+        for (const [key] of entries) keys.add(key)
+        next.set('meta:mutation_mac_keys', encode([...keys]))
       }
     })
   },

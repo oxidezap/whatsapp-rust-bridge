@@ -256,6 +256,41 @@ export type CatalogNonceStatus = "Success" | "RecoveryRequired";
 /** Activity within one chat, independently of global availability.  Serde names describe activity, not literal stanza tags. Recording audio projects to `<composing media="audio"/>`; idle projects to `<paused/>`. */
 export type ChatActivity = "typing" | "recording_audio" | "idle";
 
+/** A chat label definition materialized from the `regular` app-state collection. */
+export interface ChatLabel {
+  id: string;
+  name: string;
+  color?: number | null;
+  predefined_id?: number | null;
+  order_index?: number | null;
+  is_active?: boolean | null;
+  /** Wire integer value of `LabelEditAction.ListType` (`5` = `CUSTOM`). */
+  list_type?: number | null;
+  is_immutable?: boolean | null;
+  mute_end_time_ms?: number | string | null;
+  action_timestamp_ms?: number | string | null;
+}
+
+/** A chat-to-label association materialized from `label_jid` mutations in `regular`. */
+export interface ChatLabelMembership {
+  label_id: string;
+  chat_jid: Jid;
+  action_timestamp_ms?: number | string | null;
+}
+
+/** Completeness and verified position of the persisted `regular` label projection. */
+export type ChatLabelsSyncState =
+  | "Uninitialized"
+  | { "Partial": { version: number | string } }
+  | { "Synced": { version: number | string } };
+
+/** Consistent, per-device read view of custom chat labels and their memberships. */
+export interface ChatLabelsView {
+  sync_state: ChatLabelsSyncState;
+  labels: ChatLabel[];
+  memberships: ChatLabelMembership[];
+}
+
 /** Identifies a specific message within a chat. */
 export interface ChatMessageId {
   chat: Jid;

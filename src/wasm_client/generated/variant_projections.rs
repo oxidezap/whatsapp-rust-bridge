@@ -84,7 +84,7 @@ pub(crate) fn project_media_retry(
     value: whatsapp_rust::MediaRetryResult,
 ) -> Result<String, crate::errors::BridgeError> {
     match value {
-        whatsapp_rust::MediaRetryResult::Success { direct_path } => Ok(direct_path),
+        whatsapp_rust::MediaRetryResult::Success { direct_path, .. } => Ok(direct_path),
         whatsapp_rust::MediaRetryResult::NotFound => {
             Err(crate::errors::internal("Media not found on server"))
         }

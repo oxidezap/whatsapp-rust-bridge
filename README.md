@@ -53,15 +53,25 @@ They are for trying a change, not for running one.
 
 ## Persistent storage
 
-Persistent storage hosts must implement all six `JsStoreCallbacks` methods:
-`get`, `set`, `delete`, `commitPatch`, `touchTcTokenSenderTimestamp`, and
-`storeReceivedTcToken`. Missing or non-function callbacks reject client
-construction with `kind: "invalid-argument"`, `field: "store"`, before storage I/O.
+A persistent host implements seven `JsStoreCallbacks` methods. These are
+`get`, `set`, `delete`, `commitPatch`, `commitSnapshot`, `touchTcTokenSenderTimestamp`,
+and `storeReceivedTcToken`. Client construction rejects missing or non-function
+callbacks with `kind: "invalid-argument"` and `field: "store"` before storage I/O.
 The built-in in-memory backend requires no JS callbacks.
 
 `commitPatch` must atomically persist the version and MAC changes, including
-the self-index when requested. Token callbacks must merge against the latest
-row, preserve the other timestamp/token fields, and share serialization with
+the self-index when requested.
+
+When upgrading an existing host, add `commitSnapshot(name, state, entries, maintainIndex)`.
+In the same transaction or shared lock as `commitPatch`, delete the rows in
+`mutation_mac` whose keys start with `name + ":"`, insert all replacement entries,
+and write `state` to `sync_version[name]`. If `maintainIndex` is true, replace the
+same prefix in `meta[mutation_mac_keys]` in that transaction. An empty snapshot
+still clears the collection's MACs and writes its version. The existing keys
+and byte layouts carry forward.
+
+Token callbacks must merge against the latest row, preserve the other
+timestamp/token fields, and share serialization with
 every writer in the device scope. Timestamps cross as signed decimal i64 strings.
 Use a transaction, CAS, or a lock shared by all relevant adapters/processes;
 separate writes, a non-transactional batch, or an adapter-local mutex are insufficient.

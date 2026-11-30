@@ -23,6 +23,7 @@ return {
     set(store, key, value) { namespace(store).set(key, value.slice()); },
     delete(store, key) { namespace(store).delete(key); },
     commitPatch() { throw new Error('unused'); },
+    commitSnapshot() { throw new Error('unused'); },
     touchTcTokenSenderTimestamp() { throw new Error('unused'); },
     storeReceivedTcToken() { throw new Error('unused'); },
     capabilities: { enumerate: true },

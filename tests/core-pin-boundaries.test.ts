@@ -20,7 +20,7 @@ async function rejects(call: () => unknown, field: string) {
 }
 
 test("each atomic callback is mandatory before any storage I/O", async () => {
-  const names = ["commitPatch", "touchTcTokenSenderTimestamp", "storeReceivedTcToken"];
+  const names = ["commitPatch", "commitSnapshot", "touchTcTokenSenderTimestamp", "storeReceivedTcToken"];
   for (const name of names) {
     for (const replacement of [undefined, 42]) {
       let calls = 0;
@@ -29,6 +29,7 @@ test("each atomic callback is mandatory before any storage I/O", async () => {
         async set() { calls++; },
         async delete() { calls++; },
         async commitPatch() { throw new Error("unexpected patch"); },
+        async commitSnapshot() { throw new Error("unexpected snapshot"); },
         async touchTcTokenSenderTimestamp() { throw new Error("unexpected token merge"); },
         async storeReceivedTcToken() { throw new Error("unexpected token merge"); },
         [name]: replacement,
