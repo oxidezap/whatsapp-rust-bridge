@@ -25,6 +25,15 @@ const SURFACE_FILE = join(
   "whatsapp-surface.txt",
 );
 
+test("round-trips retained app-state fields with explicit zero presence", () => {
+  const fixture = Uint8Array.of(0x0a, 0x06, 0x08, 0x01, 0x12, 0x02, 0x18, 0, 0x10, 0);
+  const value = { field: { 1: { notReportableMinVersion: 0 } }, version: 0 };
+  expect(decodeProto("Config", fixture)).toEqual(value);
+  expect(encodeProto("Config", value)).toEqual(fixture);
+  expect(encodeProto("Field", { notReportableMinVersion: 0xffffffff }))
+    .toEqual(Uint8Array.of(0x18, 0xff, 0xff, 0xff, 0xff, 0x0f));
+});
+
 // protoc derives json_name by camel-casing across `_`, and ts-proto emits that
 // name rather than the declared one. Every other field in this schema is
 // already camelCase, so a field reaching this list means upstream introduced a

@@ -3469,6 +3469,7 @@ export namespace proto {
 
 	interface IConfig {
 		field?: ({ [key: number]: Field }|null);
+		version?: (number|null);
 	}
 
 	interface Config extends IConfig, $ProtoJSON {}
@@ -6537,6 +6538,7 @@ export namespace proto {
 	interface IField {
 		minVersion?: (number|null);
 		maxVersion?: (number|null);
+		notReportableMinVersion?: (number|null);
 		isMessage?: (boolean|null);
 		subfield?: ({ [key: number]: Field }|null);
 	}
