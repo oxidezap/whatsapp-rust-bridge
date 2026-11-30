@@ -2016,6 +2016,7 @@ export interface ComputeClientSealTokenSuccess {
 
 export interface Config {
   field?: { [key: number]: Field } | undefined;
+  version?: number | undefined;
 }
 
 export interface Config_FieldEntry {
@@ -2920,6 +2921,7 @@ export interface ExternalBlobReference {
 export interface Field {
   minVersion?: number | undefined;
   maxVersion?: number | undefined;
+  notReportableMinVersion?: number | undefined;
   isMessage?: boolean | undefined;
   subfield?: { [key: number]: Field } | undefined;
 }
@@ -21356,6 +21358,9 @@ export const Config: MessageFns<Config> = {
     globalThis.Object.entries(message.field || {}).forEach(([key, value]: [string, Field]) => {
       Config_FieldEntry.encode({ key: key as any, value }, writer.uint32(10).fork()).join();
     });
+    if (message.version !== undefined) {
+      writer.uint32(16).uint32(message.version);
+    }
     return writer;
   },
 
@@ -21380,6 +21385,14 @@ export const Config: MessageFns<Config> = {
           }
           continue;
         }
+        case 2: {
+          if (tag !== 16) {
+            break;
+          }
+
+          message.version = reader.uint32();
+          continue;
+        }
       }
       skipUnknownProtoField(reader, tag);
     }
@@ -21402,6 +21415,7 @@ export const Config: MessageFns<Config> = {
         },
         {},
       );
+    message.version = object.version ?? undefined;
     return message;
   },
 };
@@ -29113,6 +29127,9 @@ export const Field: MessageFns<Field> = {
     if (message.maxVersion !== undefined) {
       writer.uint32(16).uint32(message.maxVersion);
     }
+    if (message.notReportableMinVersion !== undefined) {
+      writer.uint32(24).uint32(message.notReportableMinVersion);
+    }
     if (message.isMessage !== undefined) {
       writer.uint32(32).bool(message.isMessage);
     }
@@ -29143,6 +29160,14 @@ export const Field: MessageFns<Field> = {
           }
 
           message.maxVersion = reader.uint32();
+          continue;
+        }
+        case 3: {
+          if (tag !== 24) {
+            break;
+          }
+
+          message.notReportableMinVersion = reader.uint32();
           continue;
         }
         case 4: {
@@ -29178,7 +29203,7 @@ export const Field: MessageFns<Field> = {
   },
   fromPartial(object: DeepPartial<Field>): Field {
     const message = createBaseField();
-    copyPartialScalars(message, object, 612, 615);
+    copyPartialScalars(message, object, 612, 616);
     message.subfield = (object.subfield === undefined || object.subfield === null)
       ? undefined
       : (globalThis.Object.entries(object.subfield ?? {}) as [string, Field][]).reduce(
@@ -29342,7 +29367,7 @@ export const FingerprintData: MessageFns<FingerprintData> = {
   },
   fromPartial(object: DeepPartial<FingerprintData>): FingerprintData {
     const message = createBaseFingerprintData();
-    copyPartialScalars(message, object, 615, 621);
+    copyPartialScalars(message, object, 616, 622);
     return message;
   },
 };
@@ -29396,7 +29421,7 @@ export const ForwardEdgeInput: MessageFns<ForwardEdgeInput> = {
   },
   fromPartial(object: DeepPartial<ForwardEdgeInput>): ForwardEdgeInput {
     const message = createBaseForwardEdgeInput();
-    copyPartialScalars(message, object, 621, 623);
+    copyPartialScalars(message, object, 622, 624);
     return message;
   },
 };
@@ -29461,7 +29486,7 @@ export const ForwardedAIBotMessageInfo: MessageFns<ForwardedAIBotMessageInfo> = 
   },
   fromPartial(object: DeepPartial<ForwardedAIBotMessageInfo>): ForwardedAIBotMessageInfo {
     const message = createBaseForwardedAIBotMessageInfo();
-    copyPartialScalars(message, object, 623, 626);
+    copyPartialScalars(message, object, 624, 627);
     return message;
   },
 };
@@ -29729,11 +29754,11 @@ export const GlobalSettings: MessageFns<GlobalSettings> = {
     message.autoDownloadRoaming = (object.autoDownloadRoaming !== undefined && object.autoDownloadRoaming !== null)
       ? AutoDownloadSettings.fromPartial(object.autoDownloadRoaming)
       : undefined;
-    copyPartialScalars(message, object, 626, 630);
+    copyPartialScalars(message, object, 627, 631);
     message.avatarUserSettings = (object.avatarUserSettings !== undefined && object.avatarUserSettings !== null)
       ? AvatarUserSettings.fromPartial(object.avatarUserSettings)
       : undefined;
-    copyPartialScalars(message, object, 630, 635);
+    copyPartialScalars(message, object, 631, 636);
     message.individualNotificationSettings =
       (object.individualNotificationSettings !== undefined && object.individualNotificationSettings !== null)
         ? NotificationSettings.fromPartial(object.individualNotificationSettings)
@@ -30191,7 +30216,7 @@ export const GroupMembershipForm: MessageFns<GroupMembershipForm> = {
   fromPartial(object: DeepPartial<GroupMembershipForm>): GroupMembershipForm {
     const message = createBaseGroupMembershipForm();
     message.questions = object.questions?.map((e) => GroupMembershipFormQuestion.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 635, 637);
+    copyPartialScalars(message, object, 636, 638);
     return message;
   },
 };
@@ -30245,7 +30270,7 @@ export const GroupMembershipFormMemberTagAnswer: MessageFns<GroupMembershipFormM
   },
   fromPartial(object: DeepPartial<GroupMembershipFormMemberTagAnswer>): GroupMembershipFormMemberTagAnswer {
     const message = createBaseGroupMembershipFormMemberTagAnswer();
-    copyPartialScalars(message, object, 637, 639);
+    copyPartialScalars(message, object, 638, 640);
     return message;
   },
 };
@@ -30477,7 +30502,7 @@ export const GroupMention: MessageFns<GroupMention> = {
   },
   fromPartial(object: DeepPartial<GroupMention>): GroupMention {
     const message = createBaseGroupMention();
-    copyPartialScalars(message, object, 639, 641);
+    copyPartialScalars(message, object, 640, 642);
     return message;
   },
 };
@@ -30542,7 +30567,7 @@ export const GroupParticipant: MessageFns<GroupParticipant> = {
   },
   fromPartial(object: DeepPartial<GroupParticipant>): GroupParticipant {
     const message = createBaseGroupParticipant();
-    copyPartialScalars(message, object, 641, 643);
+    copyPartialScalars(message, object, 642, 644);
     message.memberLabel = (object.memberLabel !== undefined && object.memberLabel !== null)
       ? MemberLabel.fromPartial(object.memberLabel)
       : undefined;
@@ -30610,7 +30635,7 @@ export const GroupRootKey: MessageFns<GroupRootKey> = {
   },
   fromPartial(object: DeepPartial<GroupRootKey>): GroupRootKey {
     const message = createBaseGroupRootKey();
-    copyPartialScalars(message, object, 643, 646);
+    copyPartialScalars(message, object, 644, 647);
     return message;
   },
 };
@@ -30780,7 +30805,7 @@ export const GroupRootKeyShareEntry: MessageFns<GroupRootKeyShareEntry> = {
   },
   fromPartial(object: DeepPartial<GroupRootKeyShareEntry>): GroupRootKeyShareEntry {
     const message = createBaseGroupRootKeyShareEntry();
-    copyPartialScalars(message, object, 646, 650);
+    copyPartialScalars(message, object, 647, 651);
     return message;
   },
 };
@@ -30940,7 +30965,7 @@ export const HandshakeMessage_ClientFinish: MessageFns<HandshakeMessage_ClientFi
   },
   fromPartial(object: DeepPartial<HandshakeMessage_ClientFinish>): HandshakeMessage_ClientFinish {
     const message = createBaseHandshakeMessage_ClientFinish();
-    copyPartialScalars(message, object, 650, 655);
+    copyPartialScalars(message, object, 651, 656);
     return message;
   },
 };
@@ -31082,7 +31107,7 @@ export const HandshakeMessage_ClientHello: MessageFns<HandshakeMessage_ClientHel
   },
   fromPartial(object: DeepPartial<HandshakeMessage_ClientHello>): HandshakeMessage_ClientHello {
     const message = createBaseHandshakeMessage_ClientHello();
-    copyPartialScalars(message, object, 655, 665);
+    copyPartialScalars(message, object, 656, 666);
     return message;
   },
 };
@@ -31180,7 +31205,7 @@ export const HandshakeMessage_ServerHello: MessageFns<HandshakeMessage_ServerHel
   },
   fromPartial(object: DeepPartial<HandshakeMessage_ServerHello>): HandshakeMessage_ServerHello {
     const message = createBaseHandshakeMessage_ServerHello();
-    copyPartialScalars(message, object, 665, 671);
+    copyPartialScalars(message, object, 666, 672);
     return message;
   },
 };
@@ -31245,7 +31270,7 @@ export const HatchMetadataSync: MessageFns<HatchMetadataSync> = {
   },
   fromPartial(object: DeepPartial<HatchMetadataSync>): HatchMetadataSync {
     const message = createBaseHatchMetadataSync();
-    copyPartialScalars(message, object, 671, 674);
+    copyPartialScalars(message, object, 672, 675);
     return message;
   },
 };
@@ -31613,19 +31638,19 @@ export const HistorySync: MessageFns<HistorySync> = {
     message.syncType = object.syncType ?? undefined;
     message.conversations = object.conversations?.map((e) => Conversation.fromPartial(e)) || undefined;
     message.statusV3Messages = object.statusV3Messages?.map((e) => WebMessageInfo.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 674, 676);
+    copyPartialScalars(message, object, 675, 677);
     message.pushnames = object.pushnames?.map((e) => Pushname.fromPartial(e)) || undefined;
     message.globalSettings = (object.globalSettings !== undefined && object.globalSettings !== null)
       ? GlobalSettings.fromPartial(object.globalSettings)
       : undefined;
-    copyPartialScalars(message, object, 676, 678);
+    copyPartialScalars(message, object, 677, 679);
     message.recentStickers = object.recentStickers?.map((e) => StickerMetadata.fromPartial(e)) || undefined;
     message.pastParticipants = object.pastParticipants?.map((e) => PastParticipants.fromPartial(e)) || undefined;
     message.callLogRecords = object.callLogRecords?.map((e) => CallLogRecord.fromPartial(e)) || undefined;
     message.aiWaitListState = object.aiWaitListState ?? undefined;
     message.phoneNumberToLidMappings =
       object.phoneNumberToLidMappings?.map((e) => PhoneNumberToLIDMapping.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 678, 680);
+    copyPartialScalars(message, object, 679, 681);
     message.accounts = object.accounts?.map((e) => Account.fromPartial(e)) || undefined;
     message.nctSalt = object.nctSalt ?? undefined;
     message.inlineContacts = object.inlineContacts?.map((e) => InlineContact.fromPartial(e)) || undefined;
@@ -31833,7 +31858,7 @@ export const HydratedTemplateButton_HydratedCallButton: MessageFns<HydratedTempl
     object: DeepPartial<HydratedTemplateButton_HydratedCallButton>,
   ): HydratedTemplateButton_HydratedCallButton {
     const message = createBaseHydratedTemplateButton_HydratedCallButton();
-    copyPartialScalars(message, object, 680, 682);
+    copyPartialScalars(message, object, 681, 683);
     return message;
   },
 };
@@ -31896,7 +31921,7 @@ export const HydratedTemplateButton_HydratedQuickReplyButton: MessageFns<
     object: DeepPartial<HydratedTemplateButton_HydratedQuickReplyButton>,
   ): HydratedTemplateButton_HydratedQuickReplyButton {
     const message = createBaseHydratedTemplateButton_HydratedQuickReplyButton();
-    copyPartialScalars(message, object, 682, 684);
+    copyPartialScalars(message, object, 683, 685);
     return message;
   },
 };
@@ -31972,7 +31997,7 @@ export const HydratedTemplateButton_HydratedURLButton: MessageFns<HydratedTempla
   },
   fromPartial(object: DeepPartial<HydratedTemplateButton_HydratedURLButton>): HydratedTemplateButton_HydratedURLButton {
     const message = createBaseHydratedTemplateButton_HydratedURLButton();
-    copyPartialScalars(message, object, 684, 688);
+    copyPartialScalars(message, object, 685, 689);
     return message;
   },
 };
@@ -32026,7 +32051,7 @@ export const IdentityKeyPairStructure: MessageFns<IdentityKeyPairStructure> = {
   },
   fromPartial(object: DeepPartial<IdentityKeyPairStructure>): IdentityKeyPairStructure {
     const message = createBaseIdentityKeyPairStructure();
-    copyPartialScalars(message, object, 688, 690);
+    copyPartialScalars(message, object, 689, 691);
     return message;
   },
 };
@@ -32080,7 +32105,7 @@ export const IdentityVerificationState: MessageFns<IdentityVerificationState> = 
   },
   fromPartial(object: DeepPartial<IdentityVerificationState>): IdentityVerificationState {
     const message = createBaseIdentityVerificationState();
-    copyPartialScalars(message, object, 690, 692);
+    copyPartialScalars(message, object, 691, 693);
     return message;
   },
 };
@@ -32326,15 +32351,15 @@ export const InThreadSurveyMetadata: MessageFns<InThreadSurveyMetadata> = {
   },
   fromPartial(object: DeepPartial<InThreadSurveyMetadata>): InThreadSurveyMetadata {
     const message = createBaseInThreadSurveyMetadata();
-    copyPartialScalars(message, object, 692, 703);
+    copyPartialScalars(message, object, 693, 704);
     message.questions = object.questions?.map((e) => InThreadSurveyMetadata_InThreadSurveyQuestion.fromPartial(e)) ||
       undefined;
-    copyPartialScalars(message, object, 703, 706);
+    copyPartialScalars(message, object, 704, 707);
     message.privacyStatementParts =
       object.privacyStatementParts?.map((e) =>
         InThreadSurveyMetadata_InThreadSurveyPrivacyStatementPart.fromPartial(e)
       ) || undefined;
-    copyPartialScalars(message, object, 706, 708);
+    copyPartialScalars(message, object, 707, 709);
     return message;
   },
 };
@@ -32404,7 +32429,7 @@ export const InThreadSurveyMetadata_InThreadSurveyOption: MessageFns<InThreadSur
     object: DeepPartial<InThreadSurveyMetadata_InThreadSurveyOption>,
   ): InThreadSurveyMetadata_InThreadSurveyOption {
     const message = createBaseInThreadSurveyMetadata_InThreadSurveyOption();
-    copyPartialScalars(message, object, 708, 711);
+    copyPartialScalars(message, object, 709, 712);
     return message;
   },
 };
@@ -32467,7 +32492,7 @@ export const InThreadSurveyMetadata_InThreadSurveyPrivacyStatementPart: MessageF
     object: DeepPartial<InThreadSurveyMetadata_InThreadSurveyPrivacyStatementPart>,
   ): InThreadSurveyMetadata_InThreadSurveyPrivacyStatementPart {
     const message = createBaseInThreadSurveyMetadata_InThreadSurveyPrivacyStatementPart();
-    copyPartialScalars(message, object, 711, 713);
+    copyPartialScalars(message, object, 712, 714);
     return message;
   },
 };
@@ -32548,7 +32573,7 @@ export const InThreadSurveyMetadata_InThreadSurveyQuestion: MessageFns<InThreadS
       object: DeepPartial<InThreadSurveyMetadata_InThreadSurveyQuestion>,
     ): InThreadSurveyMetadata_InThreadSurveyQuestion {
       const message = createBaseInThreadSurveyMetadata_InThreadSurveyQuestion();
-      copyPartialScalars(message, object, 713, 715);
+      copyPartialScalars(message, object, 714, 716);
       message.questionOptions =
         object.questionOptions?.map((e) => InThreadSurveyMetadata_InThreadSurveyOption.fromPartial(e)) || undefined;
       return message;
@@ -32637,7 +32662,7 @@ export const InlineContact: MessageFns<InlineContact> = {
   },
   fromPartial(object: DeepPartial<InlineContact>): InlineContact {
     const message = createBaseInlineContact();
-    copyPartialScalars(message, object, 715, 720);
+    copyPartialScalars(message, object, 716, 721);
     return message;
   },
 };
@@ -32921,9 +32946,9 @@ export const KeepInChat: MessageFns<KeepInChat> = {
   },
   fromPartial(object: DeepPartial<KeepInChat>): KeepInChat {
     const message = createBaseKeepInChat();
-    copyPartialScalars(message, object, 720, 722);
+    copyPartialScalars(message, object, 721, 723);
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 722, 725);
+    copyPartialScalars(message, object, 723, 726);
     return message;
   },
 };
@@ -33010,7 +33035,7 @@ export const KeyExchangeMessage: MessageFns<KeyExchangeMessage> = {
   },
   fromPartial(object: DeepPartial<KeyExchangeMessage>): KeyExchangeMessage {
     const message = createBaseKeyExchangeMessage();
-    copyPartialScalars(message, object, 725, 730);
+    copyPartialScalars(message, object, 726, 731);
     return message;
   },
 };
@@ -33161,7 +33186,7 @@ export const LIDMigrationMapping: MessageFns<LIDMigrationMapping> = {
   },
   fromPartial(object: DeepPartial<LIDMigrationMapping>): LIDMigrationMapping {
     const message = createBaseLIDMigrationMapping();
-    copyPartialScalars(message, object, 730, 733);
+    copyPartialScalars(message, object, 731, 734);
     return message;
   },
 };
@@ -33609,7 +33634,7 @@ export const LimitSharing: MessageFns<LimitSharing> = {
   },
   fromPartial(object: DeepPartial<LimitSharing>): LimitSharing {
     const message = createBaseLimitSharing();
-    copyPartialScalars(message, object, 733, 737);
+    copyPartialScalars(message, object, 734, 738);
     return message;
   },
 };
@@ -33674,7 +33699,7 @@ export const LocalizedName: MessageFns<LocalizedName> = {
   },
   fromPartial(object: DeepPartial<LocalizedName>): LocalizedName {
     const message = createBaseLocalizedName();
-    copyPartialScalars(message, object, 737, 740);
+    copyPartialScalars(message, object, 738, 741);
     return message;
   },
 };
@@ -33739,7 +33764,7 @@ export const Location: MessageFns<Location> = {
   },
   fromPartial(object: DeepPartial<Location>): Location {
     const message = createBaseLocation();
-    copyPartialScalars(message, object, 740, 743);
+    copyPartialScalars(message, object, 741, 744);
     return message;
   },
 };
@@ -33836,7 +33861,7 @@ export const MediaDomainInfo: MessageFns<MediaDomainInfo> = {
   },
   fromPartial(object: DeepPartial<MediaDomainInfo>): MediaDomainInfo {
     const message = createBaseMediaDomainInfo();
-    copyPartialScalars(message, object, 743, 745);
+    copyPartialScalars(message, object, 744, 746);
     return message;
   },
 };
@@ -34055,17 +34080,17 @@ export const MediaEntry: MessageFns<MediaEntry> = {
   },
   fromPartial(object: DeepPartial<MediaEntry>): MediaEntry {
     const message = createBaseMediaEntry();
-    copyPartialScalars(message, object, 745, 756);
+    copyPartialScalars(message, object, 746, 757);
     message.downloadableThumbnail =
       (object.downloadableThumbnail !== undefined && object.downloadableThumbnail !== null)
         ? MediaEntry_DownloadableThumbnail.fromPartial(object.downloadableThumbnail)
         : undefined;
-    copyPartialScalars(message, object, 756, 758);
+    copyPartialScalars(message, object, 757, 759);
     message.progressiveJpegDetails =
       (object.progressiveJpegDetails !== undefined && object.progressiveJpegDetails !== null)
         ? MediaEntry_ProgressiveJpegDetails.fromPartial(object.progressiveJpegDetails)
         : undefined;
-    copyPartialScalars(message, object, 758, 760);
+    copyPartialScalars(message, object, 759, 761);
     return message;
   },
 };
@@ -34163,7 +34188,7 @@ export const MediaEntry_DownloadableThumbnail: MessageFns<MediaEntry_Downloadabl
   },
   fromPartial(object: DeepPartial<MediaEntry_DownloadableThumbnail>): MediaEntry_DownloadableThumbnail {
     const message = createBaseMediaEntry_DownloadableThumbnail();
-    copyPartialScalars(message, object, 760, 766);
+    copyPartialScalars(message, object, 761, 767);
     return message;
   },
 };
@@ -34301,7 +34326,7 @@ export const MediaNotifyMessage: MessageFns<MediaNotifyMessage> = {
   },
   fromPartial(object: DeepPartial<MediaNotifyMessage>): MediaNotifyMessage {
     const message = createBaseMediaNotifyMessage();
-    copyPartialScalars(message, object, 766, 769);
+    copyPartialScalars(message, object, 767, 770);
     return message;
   },
 };
@@ -34377,7 +34402,7 @@ export const MediaRetryNotification: MessageFns<MediaRetryNotification> = {
   },
   fromPartial(object: DeepPartial<MediaRetryNotification>): MediaRetryNotification {
     const message = createBaseMediaRetryNotification();
-    copyPartialScalars(message, object, 769, 773);
+    copyPartialScalars(message, object, 770, 774);
     return message;
   },
 };
@@ -34442,7 +34467,7 @@ export const MemberLabel: MessageFns<MemberLabel> = {
   },
   fromPartial(object: DeepPartial<MemberLabel>): MemberLabel {
     const message = createBaseMemberLabel();
-    copyPartialScalars(message, object, 773, 776);
+    copyPartialScalars(message, object, 774, 777);
     return message;
   },
 };
@@ -34507,7 +34532,7 @@ export const MembershipFormKeyFingerprintVerification: MessageFns<MembershipForm
   },
   fromPartial(object: DeepPartial<MembershipFormKeyFingerprintVerification>): MembershipFormKeyFingerprintVerification {
     const message = createBaseMembershipFormKeyFingerprintVerification();
-    copyPartialScalars(message, object, 776, 779);
+    copyPartialScalars(message, object, 777, 780);
     return message;
   },
 };
@@ -36344,7 +36369,7 @@ export const Message_AlbumMessage: MessageFns<Message_AlbumMessage> = {
   },
   fromPartial(object: DeepPartial<Message_AlbumMessage>): Message_AlbumMessage {
     const message = createBaseMessage_AlbumMessage();
-    copyPartialScalars(message, object, 779, 781);
+    copyPartialScalars(message, object, 780, 782);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -36625,7 +36650,7 @@ export const Message_AppStateSyncKeyFingerprint: MessageFns<Message_AppStateSync
   },
   fromPartial(object: DeepPartial<Message_AppStateSyncKeyFingerprint>): Message_AppStateSyncKeyFingerprint {
     const message = createBaseMessage_AppStateSyncKeyFingerprint();
-    copyPartialScalars(message, object, 781, 783);
+    copyPartialScalars(message, object, 782, 784);
     message.deviceIndexes = object.deviceIndexes?.map((e) => e) || undefined;
     return message;
   },
@@ -36979,11 +37004,11 @@ export const Message_AudioMessage: MessageFns<Message_AudioMessage> = {
   },
   fromPartial(object: DeepPartial<Message_AudioMessage>): Message_AudioMessage {
     const message = createBaseMessage_AudioMessage();
-    copyPartialScalars(message, object, 783, 793);
+    copyPartialScalars(message, object, 784, 794);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 793, 798);
+    copyPartialScalars(message, object, 794, 799);
     return message;
   },
 };
@@ -37059,7 +37084,7 @@ export const Message_BCallMessage: MessageFns<Message_BCallMessage> = {
   },
   fromPartial(object: DeepPartial<Message_BCallMessage>): Message_BCallMessage {
     const message = createBaseMessage_BCallMessage();
-    copyPartialScalars(message, object, 798, 802);
+    copyPartialScalars(message, object, 799, 803);
     return message;
   },
 };
@@ -37132,7 +37157,7 @@ export const Message_BotHistoryShareSyncMetadata: MessageFns<Message_BotHistoryS
   },
   fromPartial(object: DeepPartial<Message_BotHistoryShareSyncMetadata>): Message_BotHistoryShareSyncMetadata {
     const message = createBaseMessage_BotHistoryShareSyncMetadata();
-    copyPartialScalars(message, object, 802, 804);
+    copyPartialScalars(message, object, 803, 805);
     message.historyShareMessages =
       object.historyShareMessages?.map((e) => Message_HistoryShareMessageEntry.fromPartial(e)) || undefined;
     return message;
@@ -37284,12 +37309,12 @@ export const Message_ButtonsMessage: MessageFns<Message_ButtonsMessage> = {
   },
   fromPartial(object: DeepPartial<Message_ButtonsMessage>): Message_ButtonsMessage {
     const message = createBaseMessage_ButtonsMessage();
-    copyPartialScalars(message, object, 804, 806);
+    copyPartialScalars(message, object, 805, 807);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
     message.buttons = object.buttons?.map((e) => Message_ButtonsMessage_Button.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 806, 808);
+    copyPartialScalars(message, object, 807, 809);
     message.documentMessage = (object.documentMessage !== undefined && object.documentMessage !== null)
       ? Message_DocumentMessage.fromPartial(object.documentMessage)
       : undefined;
@@ -37488,7 +37513,7 @@ export const Message_ButtonsMessage_Button_NativeFlowInfo: MessageFns<Message_Bu
     object: DeepPartial<Message_ButtonsMessage_Button_NativeFlowInfo>,
   ): Message_ButtonsMessage_Button_NativeFlowInfo {
     const message = createBaseMessage_ButtonsMessage_Button_NativeFlowInfo();
-    copyPartialScalars(message, object, 808, 810);
+    copyPartialScalars(message, object, 809, 811);
     return message;
   },
 };
@@ -37568,7 +37593,7 @@ export const Message_ButtonsResponseMessage: MessageFns<Message_ButtonsResponseM
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 810, 812);
+    copyPartialScalars(message, object, 811, 813);
     return message;
   },
 };
@@ -37732,15 +37757,15 @@ export const Message_Call: MessageFns<Message_Call> = {
   },
   fromPartial(object: DeepPartial<Message_Call>): Message_Call {
     const message = createBaseMessage_Call();
-    copyPartialScalars(message, object, 812, 818);
+    copyPartialScalars(message, object, 813, 819);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 818, 820);
+    copyPartialScalars(message, object, 819, 821);
     message.messageContextInfo = (object.messageContextInfo !== undefined && object.messageContextInfo !== null)
       ? MessageContextInfo.fromPartial(object.messageContextInfo)
       : undefined;
-    copyPartialScalars(message, object, 820, 822);
+    copyPartialScalars(message, object, 821, 823);
     return message;
   },
 };
@@ -37835,7 +37860,7 @@ export const Message_CallLogMessage: MessageFns<Message_CallLogMessage> = {
   },
   fromPartial(object: DeepPartial<Message_CallLogMessage>): Message_CallLogMessage {
     const message = createBaseMessage_CallLogMessage();
-    copyPartialScalars(message, object, 822, 826);
+    copyPartialScalars(message, object, 823, 827);
     message.participants = object.participants?.map((e) => Message_CallLogMessage_CallParticipant.fromPartial(e)) ||
       undefined;
     return message;
@@ -37891,7 +37916,7 @@ export const Message_CallLogMessage_CallParticipant: MessageFns<Message_CallLogM
   },
   fromPartial(object: DeepPartial<Message_CallLogMessage_CallParticipant>): Message_CallLogMessage_CallParticipant {
     const message = createBaseMessage_CallLogMessage_CallParticipant();
-    copyPartialScalars(message, object, 826, 828);
+    copyPartialScalars(message, object, 827, 829);
     return message;
   },
 };
@@ -37988,7 +38013,7 @@ export const Message_Chat: MessageFns<Message_Chat> = {
   },
   fromPartial(object: DeepPartial<Message_Chat>): Message_Chat {
     const message = createBaseMessage_Chat();
-    copyPartialScalars(message, object, 828, 830);
+    copyPartialScalars(message, object, 829, 831);
     return message;
   },
 };
@@ -38042,7 +38067,7 @@ export const Message_ChatAnimatedWallpaper: MessageFns<Message_ChatAnimatedWallp
   },
   fromPartial(object: DeepPartial<Message_ChatAnimatedWallpaper>): Message_ChatAnimatedWallpaper {
     const message = createBaseMessage_ChatAnimatedWallpaper();
-    copyPartialScalars(message, object, 830, 832);
+    copyPartialScalars(message, object, 831, 833);
     return message;
   },
 };
@@ -38129,7 +38154,7 @@ export const Message_ChatCustomImageWallpaper: MessageFns<Message_ChatCustomImag
   },
   fromPartial(object: DeepPartial<Message_ChatCustomImageWallpaper>): Message_ChatCustomImageWallpaper {
     const message = createBaseMessage_ChatCustomImageWallpaper();
-    copyPartialScalars(message, object, 832, 837);
+    copyPartialScalars(message, object, 833, 838);
     return message;
   },
 };
@@ -38259,7 +38284,7 @@ export const Message_ChatSolidColorWallpaper: MessageFns<Message_ChatSolidColorW
   },
   fromPartial(object: DeepPartial<Message_ChatSolidColorWallpaper>): Message_ChatSolidColorWallpaper {
     const message = createBaseMessage_ChatSolidColorWallpaper();
-    copyPartialScalars(message, object, 837, 842);
+    copyPartialScalars(message, object, 838, 843);
     return message;
   },
 };
@@ -38313,7 +38338,7 @@ export const Message_ChatStockImageWallpaper: MessageFns<Message_ChatStockImageW
   },
   fromPartial(object: DeepPartial<Message_ChatStockImageWallpaper>): Message_ChatStockImageWallpaper {
     const message = createBaseMessage_ChatStockImageWallpaper();
-    copyPartialScalars(message, object, 842, 844);
+    copyPartialScalars(message, object, 843, 845);
     return message;
   },
 };
@@ -38433,7 +38458,7 @@ export const Message_ChatThemeSetting: MessageFns<Message_ChatThemeSetting> = {
   },
   fromPartial(object: DeepPartial<Message_ChatThemeSetting>): Message_ChatThemeSetting {
     const message = createBaseMessage_ChatThemeSetting();
-    copyPartialScalars(message, object, 844, 847);
+    copyPartialScalars(message, object, 845, 848);
     message.defaultWallpaper = (object.defaultWallpaper !== undefined && object.defaultWallpaper !== null)
       ? Message_ChatDefaultWallpaper.fromPartial(object.defaultWallpaper)
       : undefined;
@@ -38552,7 +38577,7 @@ export const Message_CloudAPIThreadControlNotification: MessageFns<Message_Cloud
     object: DeepPartial<Message_CloudAPIThreadControlNotification>,
   ): Message_CloudAPIThreadControlNotification {
     const message = createBaseMessage_CloudAPIThreadControlNotification();
-    copyPartialScalars(message, object, 847, 851);
+    copyPartialScalars(message, object, 848, 852);
     message.notificationContent = (object.notificationContent !== undefined && object.notificationContent !== null)
       ? Message_CloudAPIThreadControlNotification_CloudAPIThreadControlNotificationContent.fromPartial(
         object.notificationContent,
@@ -38621,7 +38646,7 @@ export const Message_CloudAPIThreadControlNotification_CloudAPIThreadControlNoti
     object: DeepPartial<Message_CloudAPIThreadControlNotification_CloudAPIThreadControlNotificationContent>,
   ): Message_CloudAPIThreadControlNotification_CloudAPIThreadControlNotificationContent {
     const message = createBaseMessage_CloudAPIThreadControlNotification_CloudAPIThreadControlNotificationContent();
-    copyPartialScalars(message, object, 851, 853);
+    copyPartialScalars(message, object, 852, 854);
     return message;
   },
 };
@@ -38675,7 +38700,7 @@ export const Message_CoexConnectionDescriptor: MessageFns<Message_CoexConnection
   },
   fromPartial(object: DeepPartial<Message_CoexConnectionDescriptor>): Message_CoexConnectionDescriptor {
     const message = createBaseMessage_CoexConnectionDescriptor();
-    copyPartialScalars(message, object, 853, 855);
+    copyPartialScalars(message, object, 854, 856);
     return message;
   },
 };
@@ -38810,7 +38835,7 @@ export const Message_ConditionalRevealMessage: MessageFns<Message_ConditionalRev
   },
   fromPartial(object: DeepPartial<Message_ConditionalRevealMessage>): Message_ConditionalRevealMessage {
     const message = createBaseMessage_ConditionalRevealMessage();
-    copyPartialScalars(message, object, 855, 859);
+    copyPartialScalars(message, object, 856, 860);
     return message;
   },
 };
@@ -38886,7 +38911,7 @@ export const Message_ContactMessage: MessageFns<Message_ContactMessage> = {
   },
   fromPartial(object: DeepPartial<Message_ContactMessage>): Message_ContactMessage {
     const message = createBaseMessage_ContactMessage();
-    copyPartialScalars(message, object, 859, 861);
+    copyPartialScalars(message, object, 860, 862);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -39353,11 +39378,11 @@ export const Message_DocumentMessage: MessageFns<Message_DocumentMessage> = {
   },
   fromPartial(object: DeepPartial<Message_DocumentMessage>): Message_DocumentMessage {
     const message = createBaseMessage_DocumentMessage();
-    copyPartialScalars(message, object, 861, 877);
+    copyPartialScalars(message, object, 862, 878);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 877, 882);
+    copyPartialScalars(message, object, 878, 883);
     return message;
   },
 };
@@ -39425,7 +39450,7 @@ export const Message_EncCommentMessage: MessageFns<Message_EncCommentMessage> = 
     message.targetMessageKey = (object.targetMessageKey !== undefined && object.targetMessageKey !== null)
       ? MessageKey.fromPartial(object.targetMessageKey)
       : undefined;
-    copyPartialScalars(message, object, 882, 884);
+    copyPartialScalars(message, object, 883, 885);
     return message;
   },
 };
@@ -39494,7 +39519,7 @@ export const Message_EncEventResponseMessage: MessageFns<Message_EncEventRespons
       (object.eventCreationMessageKey !== undefined && object.eventCreationMessageKey !== null)
         ? MessageKey.fromPartial(object.eventCreationMessageKey)
         : undefined;
-    copyPartialScalars(message, object, 884, 886);
+    copyPartialScalars(message, object, 885, 887);
     return message;
   },
 };
@@ -39562,7 +39587,7 @@ export const Message_EncReactionMessage: MessageFns<Message_EncReactionMessage> 
     message.targetMessageKey = (object.targetMessageKey !== undefined && object.targetMessageKey !== null)
       ? MessageKey.fromPartial(object.targetMessageKey)
       : undefined;
-    copyPartialScalars(message, object, 886, 888);
+    copyPartialScalars(message, object, 887, 889);
     return message;
   },
 };
@@ -39740,7 +39765,7 @@ export const Message_EventInviteMessage: MessageFns<Message_EventInviteMessage> 
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 888, 900);
+    copyPartialScalars(message, object, 889, 901);
     return message;
   },
 };
@@ -39907,11 +39932,11 @@ export const Message_EventMessage: MessageFns<Message_EventMessage> = {
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 900, 903);
+    copyPartialScalars(message, object, 901, 904);
     message.location = (object.location !== undefined && object.location !== null)
       ? Message_LocationMessage.fromPartial(object.location)
       : undefined;
-    copyPartialScalars(message, object, 903, 910);
+    copyPartialScalars(message, object, 904, 911);
     return message;
   },
 };
@@ -39976,7 +40001,7 @@ export const Message_EventResponseMessage: MessageFns<Message_EventResponseMessa
   },
   fromPartial(object: DeepPartial<Message_EventResponseMessage>): Message_EventResponseMessage {
     const message = createBaseMessage_EventResponseMessage();
-    copyPartialScalars(message, object, 910, 913);
+    copyPartialScalars(message, object, 911, 914);
     return message;
   },
 };
@@ -40368,11 +40393,11 @@ export const Message_ExtendedTextMessage: MessageFns<Message_ExtendedTextMessage
   },
   fromPartial(object: DeepPartial<Message_ExtendedTextMessage>): Message_ExtendedTextMessage {
     const message = createBaseMessage_ExtendedTextMessage();
-    copyPartialScalars(message, object, 913, 922);
+    copyPartialScalars(message, object, 914, 923);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 922, 937);
+    copyPartialScalars(message, object, 923, 938);
     message.faviconMmsMetadata = (object.faviconMmsMetadata !== undefined && object.faviconMmsMetadata !== null)
       ? Message_MMSThumbnailMetadata.fromPartial(object.faviconMmsMetadata)
       : undefined;
@@ -40444,7 +40469,7 @@ export const Message_FullHistorySyncOnDemandConfig: MessageFns<Message_FullHisto
   },
   fromPartial(object: DeepPartial<Message_FullHistorySyncOnDemandConfig>): Message_FullHistorySyncOnDemandConfig {
     const message = createBaseMessage_FullHistorySyncOnDemandConfig();
-    copyPartialScalars(message, object, 937, 939);
+    copyPartialScalars(message, object, 938, 940);
     return message;
   },
 };
@@ -40529,7 +40554,7 @@ export const Message_FullHistorySyncOnDemandRequestMetadata: MessageFns<
     object: DeepPartial<Message_FullHistorySyncOnDemandRequestMetadata>,
   ): Message_FullHistorySyncOnDemandRequestMetadata {
     const message = createBaseMessage_FullHistorySyncOnDemandRequestMetadata();
-    copyPartialScalars(message, object, 939, 942);
+    copyPartialScalars(message, object, 940, 943);
     message.connection = (object.connection !== undefined && object.connection !== null)
       ? Message_CoexConnectionDescriptor.fromPartial(object.connection)
       : undefined;
@@ -40697,7 +40722,7 @@ export const Message_GroupInviteMessage: MessageFns<Message_GroupInviteMessage> 
   },
   fromPartial(object: DeepPartial<Message_GroupInviteMessage>): Message_GroupInviteMessage {
     const message = createBaseMessage_GroupInviteMessage();
-    copyPartialScalars(message, object, 942, 948);
+    copyPartialScalars(message, object, 943, 949);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -40848,13 +40873,13 @@ export const Message_HighlyStructuredMessage: MessageFns<Message_HighlyStructure
   },
   fromPartial(object: DeepPartial<Message_HighlyStructuredMessage>): Message_HighlyStructuredMessage {
     const message = createBaseMessage_HighlyStructuredMessage();
-    copyPartialScalars(message, object, 948, 950);
+    copyPartialScalars(message, object, 949, 951);
     message.params = object.params?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 950, 952);
+    copyPartialScalars(message, object, 951, 953);
     message.localizableParams =
       object.localizableParams?.map((e) => Message_HighlyStructuredMessage_HSMLocalizableParameter.fromPartial(e)) ||
       undefined;
-    copyPartialScalars(message, object, 952, 954);
+    copyPartialScalars(message, object, 953, 955);
     message.hydratedHsm = (object.hydratedHsm !== undefined && object.hydratedHsm !== null)
       ? Message_TemplateMessage.fromPartial(object.hydratedHsm)
       : undefined;
@@ -41006,7 +41031,7 @@ export const Message_HighlyStructuredMessage_HSMLocalizableParameter_HSMCurrency
     object: DeepPartial<Message_HighlyStructuredMessage_HSMLocalizableParameter_HSMCurrency>,
   ): Message_HighlyStructuredMessage_HSMLocalizableParameter_HSMCurrency {
     const message = createBaseMessage_HighlyStructuredMessage_HSMLocalizableParameter_HSMCurrency();
-    copyPartialScalars(message, object, 954, 956);
+    copyPartialScalars(message, object, 955, 957);
     return message;
   },
 };
@@ -41206,7 +41231,7 @@ export const Message_HighlyStructuredMessage_HSMLocalizableParameter_HSMDateTime
   ): Message_HighlyStructuredMessage_HSMLocalizableParameter_HSMDateTime_HSMDateTimeComponent {
     const message =
       createBaseMessage_HighlyStructuredMessage_HSMLocalizableParameter_HSMDateTime_HSMDateTimeComponent();
-    copyPartialScalars(message, object, 956, 963);
+    copyPartialScalars(message, object, 957, 964);
     return message;
   },
 };
@@ -41314,7 +41339,7 @@ export const Message_HistoryShareMessageEntry: MessageFns<Message_HistoryShareMe
   },
   fromPartial(object: DeepPartial<Message_HistoryShareMessageEntry>): Message_HistoryShareMessageEntry {
     const message = createBaseMessage_HistoryShareMessageEntry();
-    copyPartialScalars(message, object, 963, 965);
+    copyPartialScalars(message, object, 964, 966);
     return message;
   },
 };
@@ -41557,7 +41582,7 @@ export const Message_HistorySyncNotification: MessageFns<Message_HistorySyncNoti
   },
   fromPartial(object: DeepPartial<Message_HistorySyncNotification>): Message_HistorySyncNotification {
     const message = createBaseMessage_HistorySyncNotification();
-    copyPartialScalars(message, object, 965, 977);
+    copyPartialScalars(message, object, 966, 978);
     message.fullHistorySyncOnDemandRequestMetadata =
       (object.fullHistorySyncOnDemandRequestMetadata !== undefined &&
           object.fullHistorySyncOnDemandRequestMetadata !== null)
@@ -42294,7 +42319,7 @@ export const Message_InteractiveMessage_BloksWidget: MessageFns<Message_Interact
   },
   fromPartial(object: DeepPartial<Message_InteractiveMessage_BloksWidget>): Message_InteractiveMessage_BloksWidget {
     const message = createBaseMessage_InteractiveMessage_BloksWidget();
-    copyPartialScalars(message, object, 977, 981);
+    copyPartialScalars(message, object, 978, 982);
     return message;
   },
 };
@@ -42413,7 +42438,7 @@ export const Message_InteractiveMessage_CarouselMessage: MessageFns<Message_Inte
   ): Message_InteractiveMessage_CarouselMessage {
     const message = createBaseMessage_InteractiveMessage_CarouselMessage();
     message.cards = object.cards?.map((e) => Message_InteractiveMessage.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 981, 983);
+    copyPartialScalars(message, object, 982, 984);
     return message;
   },
 };
@@ -42485,7 +42510,7 @@ export const Message_InteractiveMessage_CollectionMessage: MessageFns<Message_In
     object: DeepPartial<Message_InteractiveMessage_CollectionMessage>,
   ): Message_InteractiveMessage_CollectionMessage {
     const message = createBaseMessage_InteractiveMessage_CollectionMessage();
-    copyPartialScalars(message, object, 983, 986);
+    copyPartialScalars(message, object, 984, 987);
     return message;
   },
 };
@@ -42550,7 +42575,7 @@ export const Message_InteractiveMessage_Footer: MessageFns<Message_InteractiveMe
   },
   fromPartial(object: DeepPartial<Message_InteractiveMessage_Footer>): Message_InteractiveMessage_Footer {
     const message = createBaseMessage_InteractiveMessage_Footer();
-    copyPartialScalars(message, object, 986, 988);
+    copyPartialScalars(message, object, 987, 989);
     message.audioMessage = (object.audioMessage !== undefined && object.audioMessage !== null)
       ? Message_AudioMessage.fromPartial(object.audioMessage)
       : undefined;
@@ -42695,7 +42720,7 @@ export const Message_InteractiveMessage_Header: MessageFns<Message_InteractiveMe
   },
   fromPartial(object: DeepPartial<Message_InteractiveMessage_Header>): Message_InteractiveMessage_Header {
     const message = createBaseMessage_InteractiveMessage_Header();
-    copyPartialScalars(message, object, 988, 991);
+    copyPartialScalars(message, object, 989, 992);
     message.bloksWidget = (object.bloksWidget !== undefined && object.bloksWidget !== null)
       ? Message_InteractiveMessage_BloksWidget.fromPartial(object.bloksWidget)
       : undefined;
@@ -42797,7 +42822,7 @@ export const Message_InteractiveMessage_NativeFlowMessage: MessageFns<Message_In
     message.buttons =
       object.buttons?.map((e) => Message_InteractiveMessage_NativeFlowMessage_NativeFlowButton.fromPartial(e)) ||
       undefined;
-    copyPartialScalars(message, object, 991, 993);
+    copyPartialScalars(message, object, 992, 994);
     return message;
   },
 };
@@ -42860,7 +42885,7 @@ export const Message_InteractiveMessage_NativeFlowMessage_NativeFlowButton: Mess
     object: DeepPartial<Message_InteractiveMessage_NativeFlowMessage_NativeFlowButton>,
   ): Message_InteractiveMessage_NativeFlowMessage_NativeFlowButton {
     const message = createBaseMessage_InteractiveMessage_NativeFlowMessage_NativeFlowButton();
-    copyPartialScalars(message, object, 993, 995);
+    copyPartialScalars(message, object, 994, 996);
     return message;
   },
 };
@@ -42925,7 +42950,7 @@ export const Message_InteractiveMessage_ShopMessage: MessageFns<Message_Interact
   },
   fromPartial(object: DeepPartial<Message_InteractiveMessage_ShopMessage>): Message_InteractiveMessage_ShopMessage {
     const message = createBaseMessage_InteractiveMessage_ShopMessage();
-    copyPartialScalars(message, object, 995, 998);
+    copyPartialScalars(message, object, 996, 999);
     return message;
   },
 };
@@ -43056,7 +43081,7 @@ export const Message_InteractiveResponseMessage_Body: MessageFns<Message_Interac
   },
   fromPartial(object: DeepPartial<Message_InteractiveResponseMessage_Body>): Message_InteractiveResponseMessage_Body {
     const message = createBaseMessage_InteractiveResponseMessage_Body();
-    copyPartialScalars(message, object, 998, 1000);
+    copyPartialScalars(message, object, 999, 1001);
     return message;
   },
 };
@@ -43130,7 +43155,7 @@ export const Message_InteractiveResponseMessage_NativeFlowResponseMessage: Messa
     object: DeepPartial<Message_InteractiveResponseMessage_NativeFlowResponseMessage>,
   ): Message_InteractiveResponseMessage_NativeFlowResponseMessage {
     const message = createBaseMessage_InteractiveResponseMessage_NativeFlowResponseMessage();
-    copyPartialScalars(message, object, 1000, 1003);
+    copyPartialScalars(message, object, 1001, 1004);
     return message;
   },
 };
@@ -43272,7 +43297,7 @@ export const Message_InvoiceMessage: MessageFns<Message_InvoiceMessage> = {
   },
   fromPartial(object: DeepPartial<Message_InvoiceMessage>): Message_InvoiceMessage {
     const message = createBaseMessage_InvoiceMessage();
-    copyPartialScalars(message, object, 1003, 1013);
+    copyPartialScalars(message, object, 1004, 1014);
     return message;
   },
 };
@@ -43338,7 +43363,7 @@ export const Message_KeepInChatMessage: MessageFns<Message_KeepInChatMessage> = 
   fromPartial(object: DeepPartial<Message_KeepInChatMessage>): Message_KeepInChatMessage {
     const message = createBaseMessage_KeepInChatMessage();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1013, 1015);
+    copyPartialScalars(message, object, 1014, 1016);
     return message;
   },
 };
@@ -43486,11 +43511,11 @@ export const Message_LinkPreviewMetadata: MessageFns<Message_LinkPreviewMetadata
     message.urlMetadata = (object.urlMetadata !== undefined && object.urlMetadata !== null)
       ? Message_URLMetadata.fromPartial(object.urlMetadata)
       : undefined;
-    copyPartialScalars(message, object, 1015, 1020);
+    copyPartialScalars(message, object, 1016, 1021);
     message.musicMetadata = (object.musicMetadata !== undefined && object.musicMetadata !== null)
       ? EmbeddedMusic.fromPartial(object.musicMetadata)
       : undefined;
-    copyPartialScalars(message, object, 1020, 1022);
+    copyPartialScalars(message, object, 1021, 1023);
     return message;
   },
 };
@@ -43618,7 +43643,7 @@ export const Message_ListMessage: MessageFns<Message_ListMessage> = {
   },
   fromPartial(object: DeepPartial<Message_ListMessage>): Message_ListMessage {
     const message = createBaseMessage_ListMessage();
-    copyPartialScalars(message, object, 1022, 1026);
+    copyPartialScalars(message, object, 1023, 1027);
     message.sections = object.sections?.map((e) => Message_ListMessage_Section.fromPartial(e)) || undefined;
     message.productListInfo = (object.productListInfo !== undefined && object.productListInfo !== null)
       ? Message_ListMessage_ProductListInfo.fromPartial(object.productListInfo)
@@ -43725,7 +43750,7 @@ export const Message_ListMessage_ProductListHeaderImage: MessageFns<Message_List
     object: DeepPartial<Message_ListMessage_ProductListHeaderImage>,
   ): Message_ListMessage_ProductListHeaderImage {
     const message = createBaseMessage_ListMessage_ProductListHeaderImage();
-    copyPartialScalars(message, object, 1026, 1028);
+    copyPartialScalars(message, object, 1027, 1029);
     return message;
   },
 };
@@ -43931,7 +43956,7 @@ export const Message_ListMessage_Row: MessageFns<Message_ListMessage_Row> = {
   },
   fromPartial(object: DeepPartial<Message_ListMessage_Row>): Message_ListMessage_Row {
     const message = createBaseMessage_ListMessage_Row();
-    copyPartialScalars(message, object, 1028, 1031);
+    copyPartialScalars(message, object, 1029, 1032);
     return message;
   },
 };
@@ -44081,7 +44106,7 @@ export const Message_ListResponseMessage: MessageFns<Message_ListResponseMessage
   },
   fromPartial(object: DeepPartial<Message_ListResponseMessage>): Message_ListResponseMessage {
     const message = createBaseMessage_ListResponseMessage();
-    copyPartialScalars(message, object, 1031, 1033);
+    copyPartialScalars(message, object, 1032, 1034);
     message.singleSelectReply = (object.singleSelectReply !== undefined && object.singleSelectReply !== null)
       ? Message_ListResponseMessage_SingleSelectReply.fromPartial(object.singleSelectReply)
       : undefined;
@@ -44281,7 +44306,7 @@ export const Message_LiveLocationMessage: MessageFns<Message_LiveLocationMessage
   },
   fromPartial(object: DeepPartial<Message_LiveLocationMessage>): Message_LiveLocationMessage {
     const message = createBaseMessage_LiveLocationMessage();
-    copyPartialScalars(message, object, 1033, 1042);
+    copyPartialScalars(message, object, 1034, 1043);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -44448,7 +44473,7 @@ export const Message_LocationMessage: MessageFns<Message_LocationMessage> = {
   },
   fromPartial(object: DeepPartial<Message_LocationMessage>): Message_LocationMessage {
     const message = createBaseMessage_LocationMessage();
-    copyPartialScalars(message, object, 1042, 1053);
+    copyPartialScalars(message, object, 1043, 1054);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -44560,7 +44585,7 @@ export const Message_MMSThumbnailMetadata: MessageFns<Message_MMSThumbnailMetada
   },
   fromPartial(object: DeepPartial<Message_MMSThumbnailMetadata>): Message_MMSThumbnailMetadata {
     const message = createBaseMessage_MMSThumbnailMetadata();
-    copyPartialScalars(message, object, 1053, 1060);
+    copyPartialScalars(message, object, 1054, 1061);
     return message;
   },
 };
@@ -44636,7 +44661,7 @@ export const Message_MarkAsVerifiedAction: MessageFns<Message_MarkAsVerifiedActi
   },
   fromPartial(object: DeepPartial<Message_MarkAsVerifiedAction>): Message_MarkAsVerifiedAction {
     const message = createBaseMessage_MarkAsVerifiedAction();
-    copyPartialScalars(message, object, 1060, 1064);
+    copyPartialScalars(message, object, 1061, 1065);
     return message;
   },
 };
@@ -44756,7 +44781,7 @@ export const Message_MessageHistoryBundle: MessageFns<Message_MessageHistoryBund
   },
   fromPartial(object: DeepPartial<Message_MessageHistoryBundle>): Message_MessageHistoryBundle {
     const message = createBaseMessage_MessageHistoryBundle();
-    copyPartialScalars(message, object, 1064, 1070);
+    copyPartialScalars(message, object, 1065, 1071);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -44878,9 +44903,9 @@ export const Message_MessageHistoryMetadata: MessageFns<Message_MessageHistoryMe
   fromPartial(object: DeepPartial<Message_MessageHistoryMetadata>): Message_MessageHistoryMetadata {
     const message = createBaseMessage_MessageHistoryMetadata();
     message.historyReceivers = object.historyReceivers?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1070, 1072);
+    copyPartialScalars(message, object, 1071, 1073);
     message.nonHistoryReceivers = object.nonHistoryReceivers?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1072, 1074);
+    copyPartialScalars(message, object, 1073, 1075);
     return message;
   },
 };
@@ -45056,7 +45081,7 @@ export const Message_MusicMessage: MessageFns<Message_MusicMessage> = {
     message.embeddedMusic = (object.embeddedMusic !== undefined && object.embeddedMusic !== null)
       ? EmbeddedMusic.fromPartial(object.embeddedMusic)
       : undefined;
-    copyPartialScalars(message, object, 1074, 1077);
+    copyPartialScalars(message, object, 1075, 1078);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -45197,7 +45222,7 @@ export const Message_MusicMessage_Lyrics_Line: MessageFns<Message_MusicMessage_L
   },
   fromPartial(object: DeepPartial<Message_MusicMessage_Lyrics_Line>): Message_MusicMessage_Lyrics_Line {
     const message = createBaseMessage_MusicMessage_Lyrics_Line();
-    copyPartialScalars(message, object, 1077, 1080);
+    copyPartialScalars(message, object, 1078, 1081);
     message.wordOffsets = object.wordOffsets?.map((e) => Message_MusicMessage_Lyrics_Line_WordOffset.fromPartial(e)) ||
       undefined;
     return message;
@@ -45280,7 +45305,7 @@ export const Message_MusicMessage_Lyrics_Line_WordOffset: MessageFns<Message_Mus
     object: DeepPartial<Message_MusicMessage_Lyrics_Line_WordOffset>,
   ): Message_MusicMessage_Lyrics_Line_WordOffset {
     const message = createBaseMessage_MusicMessage_Lyrics_Line_WordOffset();
-    copyPartialScalars(message, object, 1080, 1084);
+    copyPartialScalars(message, object, 1081, 1085);
     return message;
   },
 };
@@ -45378,7 +45403,7 @@ export const Message_NewsletterAdminInviteMessage: MessageFns<Message_Newsletter
   },
   fromPartial(object: DeepPartial<Message_NewsletterAdminInviteMessage>): Message_NewsletterAdminInviteMessage {
     const message = createBaseMessage_NewsletterAdminInviteMessage();
-    copyPartialScalars(message, object, 1084, 1089);
+    copyPartialScalars(message, object, 1085, 1090);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -45468,7 +45493,7 @@ export const Message_NewsletterFollowerInviteMessage: MessageFns<Message_Newslet
   },
   fromPartial(object: DeepPartial<Message_NewsletterFollowerInviteMessage>): Message_NewsletterFollowerInviteMessage {
     const message = createBaseMessage_NewsletterFollowerInviteMessage();
-    copyPartialScalars(message, object, 1089, 1093);
+    copyPartialScalars(message, object, 1090, 1094);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -45668,7 +45693,7 @@ export const Message_OrderMessage: MessageFns<Message_OrderMessage> = {
   },
   fromPartial(object: DeepPartial<Message_OrderMessage>): Message_OrderMessage {
     const message = createBaseMessage_OrderMessage();
-    copyPartialScalars(message, object, 1093, 1104);
+    copyPartialScalars(message, object, 1094, 1105);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -45801,7 +45826,7 @@ export const Message_PaymentDetailsMessage: MessageFns<Message_PaymentDetailsMes
     message.amount = (object.amount !== undefined && object.amount !== null)
       ? Money.fromPartial(object.amount)
       : undefined;
-    copyPartialScalars(message, object, 1104, 1109);
+    copyPartialScalars(message, object, 1105, 1110);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -45869,7 +45894,7 @@ export const Message_PaymentExtendedMetadata: MessageFns<Message_PaymentExtended
   },
   fromPartial(object: DeepPartial<Message_PaymentExtendedMetadata>): Message_PaymentExtendedMetadata {
     const message = createBaseMessage_PaymentExtendedMetadata();
-    copyPartialScalars(message, object, 1109, 1112);
+    copyPartialScalars(message, object, 1110, 1113);
     return message;
   },
 };
@@ -45956,7 +45981,7 @@ export const Message_PaymentInviteMessage: MessageFns<Message_PaymentInviteMessa
   },
   fromPartial(object: DeepPartial<Message_PaymentInviteMessage>): Message_PaymentInviteMessage {
     const message = createBaseMessage_PaymentInviteMessage();
-    copyPartialScalars(message, object, 1112, 1117);
+    copyPartialScalars(message, object, 1113, 1118);
     return message;
   },
 };
@@ -46314,7 +46339,7 @@ export const Message_PaymentReminderMessage: MessageFns<Message_PaymentReminderM
   },
   fromPartial(object: DeepPartial<Message_PaymentReminderMessage>): Message_PaymentReminderMessage {
     const message = createBaseMessage_PaymentReminderMessage();
-    copyPartialScalars(message, object, 1117, 1125);
+    copyPartialScalars(message, object, 1118, 1126);
     message.amount = (object.amount !== undefined && object.amount !== null)
       ? Money.fromPartial(object.amount)
       : undefined;
@@ -46955,7 +46980,7 @@ export const Message_PeerDataOperationRequestMessage_GalaxyFlowAction: MessageFn
     object: DeepPartial<Message_PeerDataOperationRequestMessage_GalaxyFlowAction>,
   ): Message_PeerDataOperationRequestMessage_GalaxyFlowAction {
     const message = createBaseMessage_PeerDataOperationRequestMessage_GalaxyFlowAction();
-    copyPartialScalars(message, object, 1125, 1130);
+    copyPartialScalars(message, object, 1126, 1131);
     return message;
   },
 };
@@ -47040,7 +47065,7 @@ export const Message_PeerDataOperationRequestMessage_HistorySyncChunkRetryReques
     object: DeepPartial<Message_PeerDataOperationRequestMessage_HistorySyncChunkRetryRequest>,
   ): Message_PeerDataOperationRequestMessage_HistorySyncChunkRetryRequest {
     const message = createBaseMessage_PeerDataOperationRequestMessage_HistorySyncChunkRetryRequest();
-    copyPartialScalars(message, object, 1130, 1134);
+    copyPartialScalars(message, object, 1131, 1135);
     return message;
   },
 };
@@ -47169,7 +47194,7 @@ export const Message_PeerDataOperationRequestMessage_HistorySyncOnDemandRequest:
     object: DeepPartial<Message_PeerDataOperationRequestMessage_HistorySyncOnDemandRequest>,
   ): Message_PeerDataOperationRequestMessage_HistorySyncOnDemandRequest {
     const message = createBaseMessage_PeerDataOperationRequestMessage_HistorySyncOnDemandRequest();
-    copyPartialScalars(message, object, 1134, 1142);
+    copyPartialScalars(message, object, 1135, 1143);
     return message;
   },
 };
@@ -47286,7 +47311,7 @@ export const Message_PeerDataOperationRequestMessage_RecentConversationsOnDemand
     object: DeepPartial<Message_PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest>,
   ): Message_PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest {
     const message = createBaseMessage_PeerDataOperationRequestMessage_RecentConversationsOnDemandRequest();
-    copyPartialScalars(message, object, 1142, 1144);
+    copyPartialScalars(message, object, 1143, 1145);
     return message;
   },
 };
@@ -47401,7 +47426,7 @@ export const Message_PeerDataOperationRequestMessage_RequestUrlPreview: MessageF
     object: DeepPartial<Message_PeerDataOperationRequestMessage_RequestUrlPreview>,
   ): Message_PeerDataOperationRequestMessage_RequestUrlPreview {
     const message = createBaseMessage_PeerDataOperationRequestMessage_RequestUrlPreview();
-    copyPartialScalars(message, object, 1144, 1146);
+    copyPartialScalars(message, object, 1145, 1147);
     return message;
   },
 };
@@ -47464,7 +47489,7 @@ export const Message_PeerDataOperationRequestMessage_SyncDCollectionFatalRecover
     object: DeepPartial<Message_PeerDataOperationRequestMessage_SyncDCollectionFatalRecoveryRequest>,
   ): Message_PeerDataOperationRequestMessage_SyncDCollectionFatalRecoveryRequest {
     const message = createBaseMessage_PeerDataOperationRequestMessage_SyncDCollectionFatalRecoveryRequest();
-    copyPartialScalars(message, object, 1146, 1148);
+    copyPartialScalars(message, object, 1147, 1149);
     return message;
   },
 };
@@ -47550,7 +47575,7 @@ export const Message_PeerDataOperationRequestResponseMessage: MessageFns<
     object: DeepPartial<Message_PeerDataOperationRequestResponseMessage>,
   ): Message_PeerDataOperationRequestResponseMessage {
     const message = createBaseMessage_PeerDataOperationRequestResponseMessage();
-    copyPartialScalars(message, object, 1148, 1150);
+    copyPartialScalars(message, object, 1149, 1151);
     message.peerDataOperationResult =
       object.peerDataOperationResult?.map((e) =>
         Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult.fromPartial(e)
@@ -47941,7 +47966,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_BizBroadcastInsightsContactListResponse {
       const message =
         createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_BizBroadcastInsightsContactListResponse();
-      copyPartialScalars(message, object, 1150, 1152);
+      copyPartialScalars(message, object, 1151, 1153);
       message.contacts = object.contacts?.map((e) =>
         Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_BizBroadcastInsightsContactState
           .fromPartial(e)
@@ -48015,7 +48040,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
       ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_BizBroadcastInsightsContactState {
         const message =
           createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_BizBroadcastInsightsContactState();
-        copyPartialScalars(message, object, 1152, 1154);
+        copyPartialScalars(message, object, 1153, 1155);
         return message;
       },
     };
@@ -48097,7 +48122,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_CompanionCanonicalUserNonceFetchResponse {
       const message =
         createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_CompanionCanonicalUserNonceFetchResponse();
-      copyPartialScalars(message, object, 1154, 1157);
+      copyPartialScalars(message, object, 1155, 1158);
       return message;
     },
   };
@@ -48252,7 +48277,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     const message =
       createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_ContactRefreshResponse();
     message.coveredRequestIds = object.coveredRequestIds?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1157, 1160);
+    copyPartialScalars(message, object, 1158, 1161);
     return message;
   },
 };
@@ -48405,7 +48430,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
   ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_FlowResponsesCsvBundle {
     const message =
       createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_FlowResponsesCsvBundle();
-    copyPartialScalars(message, object, 1160, 1170);
+    copyPartialScalars(message, object, 1161, 1171);
     return message;
   },
 };
@@ -48580,7 +48605,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_HistorySyncChunkRetryResponse {
       const message =
         createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_HistorySyncChunkRetryResponse();
-      copyPartialScalars(message, object, 1170, 1175);
+      copyPartialScalars(message, object, 1171, 1176);
       return message;
     },
   };
@@ -48717,7 +48742,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
   ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_LinkPreviewResponse {
     const message =
       createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_LinkPreviewResponse();
-    copyPartialScalars(message, object, 1175, 1181);
+    copyPartialScalars(message, object, 1176, 1182);
     message.hqThumbnail = (object.hqThumbnail !== undefined && object.hqThumbnail !== null)
       ? Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_LinkPreviewResponse_LinkPreviewHighQualityThumbnail
         .fromPartial(object.hqThumbnail)
@@ -48851,7 +48876,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_LinkPreviewResponse_LinkPreviewHighQualityThumbnail {
       const message =
         createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_LinkPreviewResponse_LinkPreviewHighQualityThumbnail();
-      copyPartialScalars(message, object, 1181, 1188);
+      copyPartialScalars(message, object, 1182, 1189);
       return message;
     },
   };
@@ -48955,7 +48980,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_LinkPreviewResponse_PaymentLinkPreviewMetadata {
       const message =
         createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_LinkPreviewResponse_PaymentLinkPreviewMetadata();
-      copyPartialScalars(message, object, 1188, 1193);
+      copyPartialScalars(message, object, 1189, 1194);
       return message;
     },
   };
@@ -49085,7 +49110,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_SyncDSnapshotFatalRecoveryResponse {
       const message =
         createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_SyncDSnapshotFatalRecoveryResponse();
-      copyPartialScalars(message, object, 1193, 1195);
+      copyPartialScalars(message, object, 1194, 1196);
       return message;
     },
   };
@@ -49153,7 +49178,7 @@ export const Message_PeerDataOperationRequestResponseMessage_PeerDataOperationRe
     ): Message_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_WaffleNonceFetchResponse {
       const message =
         createBaseMessage_PeerDataOperationRequestResponseMessage_PeerDataOperationResult_WaffleNonceFetchResponse();
-      copyPartialScalars(message, object, 1195, 1197);
+      copyPartialScalars(message, object, 1196, 1198);
       return message;
     },
   };
@@ -49219,7 +49244,7 @@ export const Message_PinInChatMessage: MessageFns<Message_PinInChatMessage> = {
   fromPartial(object: DeepPartial<Message_PinInChatMessage>): Message_PinInChatMessage {
     const message = createBaseMessage_PinInChatMessage();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1197, 1199);
+    copyPartialScalars(message, object, 1198, 1200);
     return message;
   },
 };
@@ -49497,17 +49522,17 @@ export const Message_PollCreationMessage: MessageFns<Message_PollCreationMessage
   },
   fromPartial(object: DeepPartial<Message_PollCreationMessage>): Message_PollCreationMessage {
     const message = createBaseMessage_PollCreationMessage();
-    copyPartialScalars(message, object, 1199, 1201);
+    copyPartialScalars(message, object, 1200, 1202);
     message.options = object.options?.map((e) => Message_PollCreationMessage_Option.fromPartial(e)) || undefined;
     message.selectableOptionsCount = object.selectableOptionsCount ?? undefined;
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 1201, 1203);
+    copyPartialScalars(message, object, 1202, 1204);
     message.correctAnswer = (object.correctAnswer !== undefined && object.correctAnswer !== null)
       ? Message_PollCreationMessage_Option.fromPartial(object.correctAnswer)
       : undefined;
-    copyPartialScalars(message, object, 1203, 1206);
+    copyPartialScalars(message, object, 1204, 1207);
     return message;
   },
 };
@@ -49561,7 +49586,7 @@ export const Message_PollCreationMessage_Option: MessageFns<Message_PollCreation
   },
   fromPartial(object: DeepPartial<Message_PollCreationMessage_Option>): Message_PollCreationMessage_Option {
     const message = createBaseMessage_PollCreationMessage_Option();
-    copyPartialScalars(message, object, 1206, 1208);
+    copyPartialScalars(message, object, 1207, 1209);
     return message;
   },
 };
@@ -49615,7 +49640,7 @@ export const Message_PollEncValue: MessageFns<Message_PollEncValue> = {
   },
   fromPartial(object: DeepPartial<Message_PollEncValue>): Message_PollEncValue {
     const message = createBaseMessage_PollEncValue();
-    copyPartialScalars(message, object, 1208, 1210);
+    copyPartialScalars(message, object, 1209, 1211);
     return message;
   },
 };
@@ -49761,7 +49786,7 @@ export const Message_PollResultSnapshotMessage_PollVote: MessageFns<Message_Poll
     object: DeepPartial<Message_PollResultSnapshotMessage_PollVote>,
   ): Message_PollResultSnapshotMessage_PollVote {
     const message = createBaseMessage_PollResultSnapshotMessage_PollVote();
-    copyPartialScalars(message, object, 1210, 1212);
+    copyPartialScalars(message, object, 1211, 1213);
     return message;
   },
 };
@@ -49901,7 +49926,7 @@ export const Message_PollUpdateMessageMetadata: MessageFns<Message_PollUpdateMes
   },
   fromPartial(object: DeepPartial<Message_PollUpdateMessageMetadata>): Message_PollUpdateMessageMetadata {
     const message = createBaseMessage_PollUpdateMessageMetadata();
-    copyPartialScalars(message, object, 1212, 1214);
+    copyPartialScalars(message, object, 1213, 1215);
     return message;
   },
 };
@@ -50057,7 +50082,7 @@ export const Message_ProductMessage: MessageFns<Message_ProductMessage> = {
     message.catalog = (object.catalog !== undefined && object.catalog !== null)
       ? Message_ProductMessage_CatalogSnapshot.fromPartial(object.catalog)
       : undefined;
-    copyPartialScalars(message, object, 1214, 1216);
+    copyPartialScalars(message, object, 1215, 1217);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
@@ -50128,7 +50153,7 @@ export const Message_ProductMessage_CatalogSnapshot: MessageFns<Message_ProductM
     message.catalogImage = (object.catalogImage !== undefined && object.catalogImage !== null)
       ? Message_ImageMessage.fromPartial(object.catalogImage)
       : undefined;
-    copyPartialScalars(message, object, 1216, 1218);
+    copyPartialScalars(message, object, 1217, 1219);
     return message;
   },
 };
@@ -50295,7 +50320,7 @@ export const Message_ProductMessage_ProductSnapshot: MessageFns<Message_ProductM
     message.productImage = (object.productImage !== undefined && object.productImage !== null)
       ? Message_ImageMessage.fromPartial(object.productImage)
       : undefined;
-    copyPartialScalars(message, object, 1218, 1229);
+    copyPartialScalars(message, object, 1219, 1230);
     return message;
   },
 };
@@ -50764,7 +50789,7 @@ export const Message_ProtocolMessage: MessageFns<Message_ProtocolMessage> = {
   fromPartial(object: DeepPartial<Message_ProtocolMessage>): Message_ProtocolMessage {
     const message = createBaseMessage_ProtocolMessage();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1229, 1232);
+    copyPartialScalars(message, object, 1230, 1233);
     message.historySyncNotification =
       (object.historySyncNotification !== undefined && object.historySyncNotification !== null)
         ? Message_HistorySyncNotification.fromPartial(object.historySyncNotification)
@@ -51001,7 +51026,7 @@ export const Message_ReactionMessage: MessageFns<Message_ReactionMessage> = {
   fromPartial(object: DeepPartial<Message_ReactionMessage>): Message_ReactionMessage {
     const message = createBaseMessage_ReactionMessage();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1232, 1235);
+    copyPartialScalars(message, object, 1233, 1236);
     return message;
   },
 };
@@ -51112,7 +51137,7 @@ export const Message_RequestLocationUpdateMessage: MessageFns<Message_RequestLoc
   fromPartial(object: DeepPartial<Message_RequestLocationUpdateMessage>): Message_RequestLocationUpdateMessage {
     const message = createBaseMessage_RequestLocationUpdateMessage();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1235, 1237);
+    copyPartialScalars(message, object, 1236, 1238);
     return message;
   },
 };
@@ -51224,7 +51249,7 @@ export const Message_RequestPaymentMessage: MessageFns<Message_RequestPaymentMes
     message.noteMessage = (object.noteMessage !== undefined && object.noteMessage !== null)
       ? Message.fromPartial(object.noteMessage)
       : undefined;
-    copyPartialScalars(message, object, 1237, 1241);
+    copyPartialScalars(message, object, 1238, 1242);
     message.amount = (object.amount !== undefined && object.amount !== null)
       ? Money.fromPartial(object.amount)
       : undefined;
@@ -51340,7 +51365,7 @@ export const Message_RequestWelcomeMessageMetadata: MessageFns<Message_RequestWe
   },
   fromPartial(object: DeepPartial<Message_RequestWelcomeMessageMetadata>): Message_RequestWelcomeMessageMetadata {
     const message = createBaseMessage_RequestWelcomeMessageMetadata();
-    copyPartialScalars(message, object, 1241, 1243);
+    copyPartialScalars(message, object, 1242, 1244);
     message.botAgentMetadata = (object.botAgentMetadata !== undefined && object.botAgentMetadata !== null)
       ? BotAgentMetadata.fromPartial(object.botAgentMetadata)
       : undefined;
@@ -51451,7 +51476,7 @@ export const Message_ScheduledCallCreationMessage: MessageFns<Message_ScheduledC
   },
   fromPartial(object: DeepPartial<Message_ScheduledCallCreationMessage>): Message_ScheduledCallCreationMessage {
     const message = createBaseMessage_ScheduledCallCreationMessage();
-    copyPartialScalars(message, object, 1243, 1246);
+    copyPartialScalars(message, object, 1244, 1247);
     return message;
   },
 };
@@ -51596,7 +51621,7 @@ export const Message_SecretEncryptedMessage: MessageFns<Message_SecretEncryptedM
     message.targetMessageKey = (object.targetMessageKey !== undefined && object.targetMessageKey !== null)
       ? MessageKey.fromPartial(object.targetMessageKey)
       : undefined;
-    copyPartialScalars(message, object, 1246, 1250);
+    copyPartialScalars(message, object, 1247, 1251);
     return message;
   },
 };
@@ -51735,7 +51760,7 @@ export const Message_SenderKeyDistributionMessage: MessageFns<Message_SenderKeyD
   },
   fromPartial(object: DeepPartial<Message_SenderKeyDistributionMessage>): Message_SenderKeyDistributionMessage {
     const message = createBaseMessage_SenderKeyDistributionMessage();
-    copyPartialScalars(message, object, 1250, 1252);
+    copyPartialScalars(message, object, 1251, 1253);
     return message;
   },
 };
@@ -51800,7 +51825,7 @@ export const Message_SharedDeviceContactHashKey: MessageFns<Message_SharedDevice
   },
   fromPartial(object: DeepPartial<Message_SharedDeviceContactHashKey>): Message_SharedDeviceContactHashKey {
     const message = createBaseMessage_SharedDeviceContactHashKey();
-    copyPartialScalars(message, object, 1252, 1255);
+    copyPartialScalars(message, object, 1253, 1256);
     return message;
   },
 };
@@ -52017,7 +52042,7 @@ export const Message_SplitPaymentMessage: MessageFns<Message_SplitPaymentMessage
     message.totalAmount = (object.totalAmount !== undefined && object.totalAmount !== null)
       ? Money.fromPartial(object.totalAmount)
       : undefined;
-    copyPartialScalars(message, object, 1255, 1257);
+    copyPartialScalars(message, object, 1256, 1258);
     message.participants = object.participants?.map((e) => Message_SplitPaymentParticipant.fromPartial(e)) || undefined;
     message.createdAtMs = object.createdAtMs ?? undefined;
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
@@ -52145,7 +52170,7 @@ export const Message_SplitPaymentUpdateMessage: MessageFns<Message_SplitPaymentU
   },
   fromPartial(object: DeepPartial<Message_SplitPaymentUpdateMessage>): Message_SplitPaymentUpdateMessage {
     const message = createBaseMessage_SplitPaymentUpdateMessage();
-    copyPartialScalars(message, object, 1257, 1259);
+    copyPartialScalars(message, object, 1258, 1260);
     return message;
   },
 };
@@ -52390,7 +52415,7 @@ export const Message_StatusQuotedMessage: MessageFns<Message_StatusQuotedMessage
   },
   fromPartial(object: DeepPartial<Message_StatusQuotedMessage>): Message_StatusQuotedMessage {
     const message = createBaseMessage_StatusQuotedMessage();
-    copyPartialScalars(message, object, 1259, 1262);
+    copyPartialScalars(message, object, 1260, 1263);
     message.originalStatusId = (object.originalStatusId !== undefined && object.originalStatusId !== null)
       ? MessageKey.fromPartial(object.originalStatusId)
       : undefined;
@@ -52459,7 +52484,7 @@ export const Message_StatusStickerInteractionMessage: MessageFns<Message_StatusS
   fromPartial(object: DeepPartial<Message_StatusStickerInteractionMessage>): Message_StatusStickerInteractionMessage {
     const message = createBaseMessage_StatusStickerInteractionMessage();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1262, 1264);
+    copyPartialScalars(message, object, 1263, 1265);
     return message;
   },
 };
@@ -52744,11 +52769,11 @@ export const Message_StickerMessage: MessageFns<Message_StickerMessage> = {
   },
   fromPartial(object: DeepPartial<Message_StickerMessage>): Message_StickerMessage {
     const message = createBaseMessage_StickerMessage();
-    copyPartialScalars(message, object, 1264, 1278);
+    copyPartialScalars(message, object, 1265, 1279);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 1278, 1285);
+    copyPartialScalars(message, object, 1279, 1286);
     message.audioMessage = (object.audioMessage !== undefined && object.audioMessage !== null)
       ? Message_AudioMessage.fromPartial(object.audioMessage)
       : undefined;
@@ -53033,13 +53058,13 @@ export const Message_StickerPackMessage: MessageFns<Message_StickerPackMessage> 
   },
   fromPartial(object: DeepPartial<Message_StickerPackMessage>): Message_StickerPackMessage {
     const message = createBaseMessage_StickerPackMessage();
-    copyPartialScalars(message, object, 1285, 1288);
+    copyPartialScalars(message, object, 1286, 1289);
     message.stickers = object.stickers?.map((e) => Message_StickerPackMessage_Sticker.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 1288, 1294);
+    copyPartialScalars(message, object, 1289, 1295);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 1294, 1305);
+    copyPartialScalars(message, object, 1295, 1306);
     return message;
   },
 };
@@ -53156,9 +53181,9 @@ export const Message_StickerPackMessage_Sticker: MessageFns<Message_StickerPackM
   },
   fromPartial(object: DeepPartial<Message_StickerPackMessage_Sticker>): Message_StickerPackMessage_Sticker {
     const message = createBaseMessage_StickerPackMessage_Sticker();
-    copyPartialScalars(message, object, 1305, 1307);
+    copyPartialScalars(message, object, 1306, 1308);
     message.emojis = object.emojis?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1307, 1311);
+    copyPartialScalars(message, object, 1308, 1312);
     return message;
   },
 };
@@ -53232,7 +53257,7 @@ export const Message_StickerSyncRMRMessage: MessageFns<Message_StickerSyncRMRMes
   fromPartial(object: DeepPartial<Message_StickerSyncRMRMessage>): Message_StickerSyncRMRMessage {
     const message = createBaseMessage_StickerSyncRMRMessage();
     message.filehash = object.filehash?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1311, 1313);
+    copyPartialScalars(message, object, 1312, 1314);
     return message;
   },
 };
@@ -53319,11 +53344,11 @@ export const Message_TemplateButtonReplyMessage: MessageFns<Message_TemplateButt
   },
   fromPartial(object: DeepPartial<Message_TemplateButtonReplyMessage>): Message_TemplateButtonReplyMessage {
     const message = createBaseMessage_TemplateButtonReplyMessage();
-    copyPartialScalars(message, object, 1313, 1315);
+    copyPartialScalars(message, object, 1314, 1316);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 1315, 1317);
+    copyPartialScalars(message, object, 1316, 1318);
     return message;
   },
 };
@@ -53748,9 +53773,9 @@ export const Message_TemplateMessage_HydratedFourRowTemplate: MessageFns<
     object: DeepPartial<Message_TemplateMessage_HydratedFourRowTemplate>,
   ): Message_TemplateMessage_HydratedFourRowTemplate {
     const message = createBaseMessage_TemplateMessage_HydratedFourRowTemplate();
-    copyPartialScalars(message, object, 1317, 1319);
+    copyPartialScalars(message, object, 1318, 1320);
     message.hydratedButtons = object.hydratedButtons?.map((e) => HydratedTemplateButton.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 1319, 1321);
+    copyPartialScalars(message, object, 1320, 1322);
     message.documentMessage = (object.documentMessage !== undefined && object.documentMessage !== null)
       ? Message_DocumentMessage.fromPartial(object.documentMessage)
       : undefined;
@@ -53882,7 +53907,7 @@ export const Message_VideoEndCard: MessageFns<Message_VideoEndCard> = {
   },
   fromPartial(object: DeepPartial<Message_VideoEndCard>): Message_VideoEndCard {
     const message = createBaseMessage_VideoEndCard();
-    copyPartialScalars(message, object, 1321, 1325);
+    copyPartialScalars(message, object, 1322, 1326);
     return message;
   },
 };
@@ -54290,18 +54315,18 @@ export const Message_VideoMessage: MessageFns<Message_VideoMessage> = {
   },
   fromPartial(object: DeepPartial<Message_VideoMessage>): Message_VideoMessage {
     const message = createBaseMessage_VideoMessage();
-    copyPartialScalars(message, object, 1325, 1336);
+    copyPartialScalars(message, object, 1326, 1337);
     message.interactiveAnnotations = object.interactiveAnnotations?.map((e) => InteractiveAnnotation.fromPartial(e)) ||
       undefined;
-    copyPartialScalars(message, object, 1336, 1339);
+    copyPartialScalars(message, object, 1337, 1340);
     message.contextInfo = (object.contextInfo !== undefined && object.contextInfo !== null)
       ? ContextInfo.fromPartial(object.contextInfo)
       : undefined;
-    copyPartialScalars(message, object, 1339, 1346);
+    copyPartialScalars(message, object, 1340, 1347);
     message.annotations = object.annotations?.map((e) => InteractiveAnnotation.fromPartial(e)) || undefined;
     message.accessibilityLabel = object.accessibilityLabel ?? undefined;
     message.processedVideos = object.processedVideos?.map((e) => ProcessedVideo.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 1346, 1352);
+    copyPartialScalars(message, object, 1347, 1353);
     return message;
   },
 };
@@ -54366,7 +54391,7 @@ export const Message_VpcRequestMessage: MessageFns<Message_VpcRequestMessage> = 
   },
   fromPartial(object: DeepPartial<Message_VpcRequestMessage>): Message_VpcRequestMessage {
     const message = createBaseMessage_VpcRequestMessage();
-    copyPartialScalars(message, object, 1352, 1355);
+    copyPartialScalars(message, object, 1353, 1356);
     return message;
   },
 };
@@ -54490,7 +54515,7 @@ export const MessageAddOn: MessageFns<MessageAddOn> = {
     message.messageAddOn = (object.messageAddOn !== undefined && object.messageAddOn !== null)
       ? Message.fromPartial(object.messageAddOn)
       : undefined;
-    copyPartialScalars(message, object, 1355, 1358);
+    copyPartialScalars(message, object, 1356, 1359);
     message.addOnContextInfo = (object.addOnContextInfo !== undefined && object.addOnContextInfo !== null)
       ? MessageAddOnContextInfo.fromPartial(object.addOnContextInfo)
       : undefined;
@@ -54553,7 +54578,7 @@ export const MessageAddOnContextInfo: MessageFns<MessageAddOnContextInfo> = {
   },
   fromPartial(object: DeepPartial<MessageAddOnContextInfo>): MessageAddOnContextInfo {
     const message = createBaseMessageAddOnContextInfo();
-    copyPartialScalars(message, object, 1358, 1360);
+    copyPartialScalars(message, object, 1359, 1361);
     return message;
   },
 };
@@ -54907,15 +54932,15 @@ export const MessageContextInfo: MessageFns<MessageContextInfo> = {
     message.deviceListMetadata = (object.deviceListMetadata !== undefined && object.deviceListMetadata !== null)
       ? DeviceListMetadata.fromPartial(object.deviceListMetadata)
       : undefined;
-    copyPartialScalars(message, object, 1360, 1365);
+    copyPartialScalars(message, object, 1361, 1366);
     message.botMetadata = (object.botMetadata !== undefined && object.botMetadata !== null)
       ? BotMetadata.fromPartial(object.botMetadata)
       : undefined;
-    copyPartialScalars(message, object, 1365, 1367);
+    copyPartialScalars(message, object, 1366, 1368);
     message.messageAssociation = (object.messageAssociation !== undefined && object.messageAssociation !== null)
       ? MessageAssociation.fromPartial(object.messageAssociation)
       : undefined;
-    copyPartialScalars(message, object, 1367, 1369);
+    copyPartialScalars(message, object, 1368, 1370);
     message.limitSharing = (object.limitSharing !== undefined && object.limitSharing !== null)
       ? LimitSharing.fromPartial(object.limitSharing)
       : undefined;
@@ -54923,12 +54948,12 @@ export const MessageContextInfo: MessageFns<MessageContextInfo> = {
       ? LimitSharing.fromPartial(object.limitSharingV2)
       : undefined;
     message.threadId = object.threadId?.map((e) => ThreadID.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 1369, 1371);
+    copyPartialScalars(message, object, 1370, 1372);
     message.accountEncryptionAttestation =
       (object.accountEncryptionAttestation !== undefined && object.accountEncryptionAttestation !== null)
         ? NonE2EEAttestation.fromPartial(object.accountEncryptionAttestation)
         : undefined;
-    copyPartialScalars(message, object, 1371, 1373);
+    copyPartialScalars(message, object, 1372, 1374);
     message.acp2Setting = (object.acp2Setting !== undefined && object.acp2Setting !== null)
       ? ACP2Setting.fromPartial(object.acp2Setting)
       : undefined;
@@ -55008,7 +55033,7 @@ export const MessageKey: MessageFns<MessageKey> = {
   },
   fromPartial(object: DeepPartial<MessageKey>): MessageKey {
     const message = createBaseMessageKey();
-    copyPartialScalars(message, object, 1373, 1377);
+    copyPartialScalars(message, object, 1374, 1378);
     return message;
   },
 };
@@ -55073,7 +55098,7 @@ export const MessageSecretMessage: MessageFns<MessageSecretMessage> = {
   },
   fromPartial(object: DeepPartial<MessageSecretMessage>): MessageSecretMessage {
     const message = createBaseMessageSecretMessage();
-    copyPartialScalars(message, object, 1377, 1380);
+    copyPartialScalars(message, object, 1378, 1381);
     return message;
   },
 };
@@ -55138,7 +55163,7 @@ export const Money: MessageFns<Money> = {
   },
   fromPartial(object: DeepPartial<Money>): Money {
     const message = createBaseMoney();
-    copyPartialScalars(message, object, 1380, 1383);
+    copyPartialScalars(message, object, 1381, 1384);
     return message;
   },
 };
@@ -55871,25 +55896,25 @@ export const MsgOpaqueData: MessageFns<MsgOpaqueData> = {
   },
   fromPartial(object: DeepPartial<MsgOpaqueData>): MsgOpaqueData {
     const message = createBaseMsgOpaqueData();
-    copyPartialScalars(message, object, 1383, 1397);
+    copyPartialScalars(message, object, 1384, 1398);
     message.pollOptions = object.pollOptions?.map((e) => MsgOpaqueData_PollOption.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 1397, 1402);
+    copyPartialScalars(message, object, 1398, 1403);
     message.encPollVote = (object.encPollVote !== undefined && object.encPollVote !== null)
       ? PollEncValue.fromPartial(object.encPollVote)
       : undefined;
-    copyPartialScalars(message, object, 1402, 1406);
+    copyPartialScalars(message, object, 1403, 1407);
     message.pollVotesSnapshot = (object.pollVotesSnapshot !== undefined && object.pollVotesSnapshot !== null)
       ? MsgOpaqueData_PollVotesSnapshot.fromPartial(object.pollVotesSnapshot)
       : undefined;
-    copyPartialScalars(message, object, 1406, 1418);
+    copyPartialScalars(message, object, 1407, 1419);
     message.eventLocation = (object.eventLocation !== undefined && object.eventLocation !== null)
       ? MsgOpaqueData_EventLocation.fromPartial(object.eventLocation)
       : undefined;
-    copyPartialScalars(message, object, 1418, 1436);
+    copyPartialScalars(message, object, 1419, 1437);
     message.musicData = (object.musicData !== undefined && object.musicData !== null)
       ? MsgOpaqueData_MusicData.fromPartial(object.musicData)
       : undefined;
-    copyPartialScalars(message, object, 1436, 1441);
+    copyPartialScalars(message, object, 1437, 1442);
     return message;
   },
 };
@@ -55987,7 +56012,7 @@ export const MsgOpaqueData_EventLocation: MessageFns<MsgOpaqueData_EventLocation
   },
   fromPartial(object: DeepPartial<MsgOpaqueData_EventLocation>): MsgOpaqueData_EventLocation {
     const message = createBaseMsgOpaqueData_EventLocation();
-    copyPartialScalars(message, object, 1441, 1447);
+    copyPartialScalars(message, object, 1442, 1448);
     return message;
   },
 };
@@ -56247,7 +56272,7 @@ export const MsgOpaqueData_MusicData: MessageFns<MsgOpaqueData_MusicData> = {
   },
   fromPartial(object: DeepPartial<MsgOpaqueData_MusicData>): MsgOpaqueData_MusicData {
     const message = createBaseMsgOpaqueData_MusicData();
-    copyPartialScalars(message, object, 1447, 1465);
+    copyPartialScalars(message, object, 1448, 1466);
     message.lyrics = object.lyrics?.map((e) => MsgOpaqueData_MusicData_LyricsLine.fromPartial(e)) || undefined;
     message.lyricsConfirmedAtS = object.lyricsConfirmedAtS ?? undefined;
     return message;
@@ -56333,7 +56358,7 @@ export const MsgOpaqueData_MusicData_LyricsLine: MessageFns<MsgOpaqueData_MusicD
   },
   fromPartial(object: DeepPartial<MsgOpaqueData_MusicData_LyricsLine>): MsgOpaqueData_MusicData_LyricsLine {
     const message = createBaseMsgOpaqueData_MusicData_LyricsLine();
-    copyPartialScalars(message, object, 1465, 1468);
+    copyPartialScalars(message, object, 1466, 1469);
     message.wordOffsets =
       object.wordOffsets?.map((e) => MsgOpaqueData_MusicData_LyricsLine_WordOffset.fromPartial(e)) || undefined;
     return message;
@@ -56419,7 +56444,7 @@ export const MsgOpaqueData_MusicData_LyricsLine_WordOffset: MessageFns<MsgOpaque
       object: DeepPartial<MsgOpaqueData_MusicData_LyricsLine_WordOffset>,
     ): MsgOpaqueData_MusicData_LyricsLine_WordOffset {
       const message = createBaseMsgOpaqueData_MusicData_LyricsLine_WordOffset();
-      copyPartialScalars(message, object, 1468, 1472);
+      copyPartialScalars(message, object, 1469, 1473);
       return message;
     },
   };
@@ -56506,7 +56531,7 @@ export const MsgOpaqueData_PollOption: MessageFns<MsgOpaqueData_PollOption> = {
   },
   fromPartial(object: DeepPartial<MsgOpaqueData_PollOption>): MsgOpaqueData_PollOption {
     const message = createBaseMsgOpaqueData_PollOption();
-    copyPartialScalars(message, object, 1472, 1477);
+    copyPartialScalars(message, object, 1473, 1478);
     return message;
   },
 };
@@ -56727,7 +56752,7 @@ export const NoiseCertificate: MessageFns<NoiseCertificate> = {
   },
   fromPartial(object: DeepPartial<NoiseCertificate>): NoiseCertificate {
     const message = createBaseNoiseCertificate();
-    copyPartialScalars(message, object, 1477, 1479);
+    copyPartialScalars(message, object, 1478, 1480);
     return message;
   },
 };
@@ -56814,7 +56839,7 @@ export const NoiseCertificate_Details: MessageFns<NoiseCertificate_Details> = {
   },
   fromPartial(object: DeepPartial<NoiseCertificate_Details>): NoiseCertificate_Details {
     const message = createBaseNoiseCertificate_Details();
-    copyPartialScalars(message, object, 1479, 1484);
+    copyPartialScalars(message, object, 1480, 1485);
     return message;
   },
 };
@@ -56937,7 +56962,7 @@ export const NotificationMessageInfo: MessageFns<NotificationMessageInfo> = {
     message.message = (object.message !== undefined && object.message !== null)
       ? Message.fromPartial(object.message)
       : undefined;
-    copyPartialScalars(message, object, 1484, 1486);
+    copyPartialScalars(message, object, 1485, 1487);
     return message;
   },
 };
@@ -57035,7 +57060,7 @@ export const NotificationSettings: MessageFns<NotificationSettings> = {
   },
   fromPartial(object: DeepPartial<NotificationSettings>): NotificationSettings {
     const message = createBaseNotificationSettings();
-    copyPartialScalars(message, object, 1486, 1492);
+    copyPartialScalars(message, object, 1487, 1493);
     return message;
   },
 };
@@ -57141,7 +57166,7 @@ export const OmittedConversationMetadata: MessageFns<OmittedConversationMetadata
   },
   fromPartial(object: DeepPartial<OmittedConversationMetadata>): OmittedConversationMetadata {
     const message = createBaseOmittedConversationMetadata();
-    copyPartialScalars(message, object, 1492, 1497);
+    copyPartialScalars(message, object, 1493, 1498);
     message.conversations = object.conversations?.map((e) => Conversation.fromPartial(e)) || undefined;
     return message;
   },
@@ -57215,7 +57240,7 @@ export const OpenSealedThreadIdInput: MessageFns<OpenSealedThreadIdInput> = {
   },
   fromPartial(object: DeepPartial<OpenSealedThreadIdInput>): OpenSealedThreadIdInput {
     const message = createBaseOpenSealedThreadIdInput();
-    copyPartialScalars(message, object, 1497, 1499);
+    copyPartialScalars(message, object, 1498, 1500);
     message.epochs = object.epochs?.map((e) => EpochKey.fromPartial(e)) || undefined;
     return message;
   },
@@ -57327,7 +57352,7 @@ export const OpenSealedThreadIdSuccess: MessageFns<OpenSealedThreadIdSuccess> = 
   },
   fromPartial(object: DeepPartial<OpenSealedThreadIdSuccess>): OpenSealedThreadIdSuccess {
     const message = createBaseOpenSealedThreadIdSuccess();
-    copyPartialScalars(message, object, 1499, 1501);
+    copyPartialScalars(message, object, 1500, 1502);
     return message;
   },
 };
@@ -57381,7 +57406,7 @@ export const OrfThreadIdInput: MessageFns<OrfThreadIdInput> = {
   },
   fromPartial(object: DeepPartial<OrfThreadIdInput>): OrfThreadIdInput {
     const message = createBaseOrfThreadIdInput();
-    copyPartialScalars(message, object, 1501, 1503);
+    copyPartialScalars(message, object, 1502, 1504);
     return message;
   },
 };
@@ -57546,7 +57571,7 @@ export const PairingRequest: MessageFns<PairingRequest> = {
   },
   fromPartial(object: DeepPartial<PairingRequest>): PairingRequest {
     const message = createBasePairingRequest();
-    copyPartialScalars(message, object, 1503, 1506);
+    copyPartialScalars(message, object, 1504, 1507);
     return message;
   },
 };
@@ -57754,7 +57779,7 @@ export const PastParticipant: MessageFns<PastParticipant> = {
   },
   fromPartial(object: DeepPartial<PastParticipant>): PastParticipant {
     const message = createBasePastParticipant();
-    copyPartialScalars(message, object, 1506, 1509);
+    copyPartialScalars(message, object, 1507, 1510);
     return message;
   },
 };
@@ -57970,7 +57995,7 @@ export const PatchDebugData: MessageFns<PatchDebugData> = {
   },
   fromPartial(object: DeepPartial<PatchDebugData>): PatchDebugData {
     const message = createBasePatchDebugData();
-    copyPartialScalars(message, object, 1509, 1520);
+    copyPartialScalars(message, object, 1510, 1521);
     return message;
   },
 };
@@ -58112,7 +58137,7 @@ export const PaymentBackground: MessageFns<PaymentBackground> = {
   },
   fromPartial(object: DeepPartial<PaymentBackground>): PaymentBackground {
     const message = createBasePaymentBackground();
-    copyPartialScalars(message, object, 1520, 1528);
+    copyPartialScalars(message, object, 1521, 1529);
     message.mediaData = (object.mediaData !== undefined && object.mediaData !== null)
       ? PaymentBackground_MediaData.fromPartial(object.mediaData)
       : undefined;
@@ -58203,7 +58228,7 @@ export const PaymentBackground_MediaData: MessageFns<PaymentBackground_MediaData
   },
   fromPartial(object: DeepPartial<PaymentBackground_MediaData>): PaymentBackground_MediaData {
     const message = createBasePaymentBackground_MediaData();
-    copyPartialScalars(message, object, 1528, 1533);
+    copyPartialScalars(message, object, 1529, 1534);
     return message;
   },
 };
@@ -58378,11 +58403,11 @@ export const PaymentInfo: MessageFns<PaymentInfo> = {
   },
   fromPartial(object: DeepPartial<PaymentInfo>): PaymentInfo {
     const message = createBasePaymentInfo();
-    copyPartialScalars(message, object, 1533, 1538);
+    copyPartialScalars(message, object, 1534, 1539);
     message.requestMessageKey = (object.requestMessageKey !== undefined && object.requestMessageKey !== null)
       ? MessageKey.fromPartial(object.requestMessageKey)
       : undefined;
-    copyPartialScalars(message, object, 1538, 1543);
+    copyPartialScalars(message, object, 1539, 1544);
     message.primaryAmount = (object.primaryAmount !== undefined && object.primaryAmount !== null)
       ? Money.fromPartial(object.primaryAmount)
       : undefined;
@@ -58442,7 +58467,7 @@ export const PhoneNumberToLIDMapping: MessageFns<PhoneNumberToLIDMapping> = {
   },
   fromPartial(object: DeepPartial<PhoneNumberToLIDMapping>): PhoneNumberToLIDMapping {
     const message = createBasePhoneNumberToLIDMapping();
-    copyPartialScalars(message, object, 1543, 1545);
+    copyPartialScalars(message, object, 1544, 1546);
     return message;
   },
 };
@@ -58507,7 +58532,7 @@ export const PhotoChange: MessageFns<PhotoChange> = {
   },
   fromPartial(object: DeepPartial<PhotoChange>): PhotoChange {
     const message = createBasePhotoChange();
-    copyPartialScalars(message, object, 1545, 1548);
+    copyPartialScalars(message, object, 1546, 1549);
     return message;
   },
 };
@@ -58596,7 +58621,7 @@ export const PinInChat: MessageFns<PinInChat> = {
     const message = createBasePinInChat();
     message.type = object.type ?? undefined;
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1548, 1550);
+    copyPartialScalars(message, object, 1549, 1551);
     message.messageAddOnContextInfo =
       (object.messageAddOnContextInfo !== undefined && object.messageAddOnContextInfo !== null)
         ? MessageAddOnContextInfo.fromPartial(object.messageAddOnContextInfo)
@@ -58676,7 +58701,7 @@ export const Point: MessageFns<Point> = {
   },
   fromPartial(object: DeepPartial<Point>): Point {
     const message = createBasePoint();
-    copyPartialScalars(message, object, 1550, 1554);
+    copyPartialScalars(message, object, 1551, 1555);
     return message;
   },
 };
@@ -58861,7 +58886,7 @@ export const PollAdditionalMetadata_PollNameHashHistoryEntry: MessageFns<
     object: DeepPartial<PollAdditionalMetadata_PollNameHashHistoryEntry>,
   ): PollAdditionalMetadata_PollNameHashHistoryEntry {
     const message = createBasePollAdditionalMetadata_PollNameHashHistoryEntry();
-    copyPartialScalars(message, object, 1554, 1556);
+    copyPartialScalars(message, object, 1555, 1557);
     return message;
   },
 };
@@ -58939,7 +58964,7 @@ export const PollAdditionalMetadata_PollOptionReplayBase: MessageFns<PollAdditio
     object: DeepPartial<PollAdditionalMetadata_PollOptionReplayBase>,
   ): PollAdditionalMetadata_PollOptionReplayBase {
     const message = createBasePollAdditionalMetadata_PollOptionReplayBase();
-    copyPartialScalars(message, object, 1556, 1558);
+    copyPartialScalars(message, object, 1557, 1559);
     message.options = object.options?.map((e) => PollAdditionalMetadata_PollOptionReplayBase_Option.fromPartial(e)) ||
       undefined;
     return message;
@@ -59015,7 +59040,7 @@ export const PollAdditionalMetadata_PollOptionReplayBase_Option: MessageFns<
     object: DeepPartial<PollAdditionalMetadata_PollOptionReplayBase_Option>,
   ): PollAdditionalMetadata_PollOptionReplayBase_Option {
     const message = createBasePollAdditionalMetadata_PollOptionReplayBase_Option();
-    copyPartialScalars(message, object, 1558, 1560);
+    copyPartialScalars(message, object, 1559, 1561);
     message.addMessageKey = (object.addMessageKey !== undefined && object.addMessageKey !== null)
       ? MessageKey.fromPartial(object.addMessageKey)
       : undefined;
@@ -59135,7 +59160,7 @@ export const PollAdditionalMetadata_PollOptionReplayEntry: MessageFns<PollAdditi
     message.messageKey = (object.messageKey !== undefined && object.messageKey !== null)
       ? MessageKey.fromPartial(object.messageKey)
       : undefined;
-    copyPartialScalars(message, object, 1560, 1562);
+    copyPartialScalars(message, object, 1561, 1563);
     message.optionHashes = object.optionHashes?.map((e) => e) || undefined;
     message.revokedMessageKey = (object.revokedMessageKey !== undefined && object.revokedMessageKey !== null)
       ? MessageKey.fromPartial(object.revokedMessageKey)
@@ -59193,7 +59218,7 @@ export const PollEncValue: MessageFns<PollEncValue> = {
   },
   fromPartial(object: DeepPartial<PollEncValue>): PollEncValue {
     const message = createBasePollEncValue();
-    copyPartialScalars(message, object, 1562, 1564);
+    copyPartialScalars(message, object, 1563, 1565);
     return message;
   },
 };
@@ -59297,7 +59322,7 @@ export const PollUpdate: MessageFns<PollUpdate> = {
     message.vote = (object.vote !== undefined && object.vote !== null)
       ? Message_PollVoteMessage.fromPartial(object.vote)
       : undefined;
-    copyPartialScalars(message, object, 1564, 1567);
+    copyPartialScalars(message, object, 1565, 1568);
     message.metadata = (object.metadata !== undefined && object.metadata !== null)
       ? Message_PollUpdateMessageMetadata.fromPartial(object.metadata)
       : undefined;
@@ -59365,7 +59390,7 @@ export const PreKeyRecordStructure: MessageFns<PreKeyRecordStructure> = {
   },
   fromPartial(object: DeepPartial<PreKeyRecordStructure>): PreKeyRecordStructure {
     const message = createBasePreKeyRecordStructure();
-    copyPartialScalars(message, object, 1567, 1570);
+    copyPartialScalars(message, object, 1568, 1571);
     return message;
   },
 };
@@ -59485,7 +59510,7 @@ export const PreKeySignalMessage: MessageFns<PreKeySignalMessage> = {
   },
   fromPartial(object: DeepPartial<PreKeySignalMessage>): PreKeySignalMessage {
     const message = createBasePreKeySignalMessage();
-    copyPartialScalars(message, object, 1570, 1578);
+    copyPartialScalars(message, object, 1571, 1579);
     return message;
   },
 };
@@ -59634,7 +59659,7 @@ export const PrepareAddDeviceInput: MessageFns<PrepareAddDeviceInput> = {
   },
   fromPartial(object: DeepPartial<PrepareAddDeviceInput>): PrepareAddDeviceInput {
     const message = createBasePrepareAddDeviceInput();
-    copyPartialScalars(message, object, 1578, 1583);
+    copyPartialScalars(message, object, 1579, 1584);
     message.syncEpochs = object.syncEpochs?.map((e) => AddDeviceSyncEpochInput.fromPartial(e)) || undefined;
     return message;
   },
@@ -59847,9 +59872,9 @@ export const PrepareAddDeviceSuccess: MessageFns<PrepareAddDeviceSuccess> = {
     message.currentEpoch = (object.currentEpoch !== undefined && object.currentEpoch !== null)
       ? EpochKey.fromPartial(object.currentEpoch)
       : undefined;
-    copyPartialScalars(message, object, 1583, 1587);
+    copyPartialScalars(message, object, 1584, 1588);
     message.supportedEncryptionVersions = object.supportedEncryptionVersions?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1587, 1589);
+    copyPartialScalars(message, object, 1588, 1590);
     return message;
   },
 };
@@ -59947,7 +59972,7 @@ export const PrepareAddPeerDeviceInput: MessageFns<PrepareAddPeerDeviceInput> = 
   },
   fromPartial(object: DeepPartial<PrepareAddPeerDeviceInput>): PrepareAddPeerDeviceInput {
     const message = createBasePrepareAddPeerDeviceInput();
-    copyPartialScalars(message, object, 1589, 1595);
+    copyPartialScalars(message, object, 1590, 1596);
     return message;
   },
 };
@@ -60072,7 +60097,7 @@ export const PrepareAddPeerDeviceSuccess: MessageFns<PrepareAddPeerDeviceSuccess
     message.enrolment = (object.enrolment !== undefined && object.enrolment !== null)
       ? PrepareAddDeviceSuccess.fromPartial(object.enrolment)
       : undefined;
-    copyPartialScalars(message, object, 1595, 1597);
+    copyPartialScalars(message, object, 1596, 1598);
     return message;
   },
 };
@@ -60126,7 +60151,7 @@ export const PrimaryEphemeralIdentity: MessageFns<PrimaryEphemeralIdentity> = {
   },
   fromPartial(object: DeepPartial<PrimaryEphemeralIdentity>): PrimaryEphemeralIdentity {
     const message = createBasePrimaryEphemeralIdentity();
-    copyPartialScalars(message, object, 1597, 1599);
+    copyPartialScalars(message, object, 1598, 1600);
     return message;
   },
 };
@@ -60254,7 +60279,7 @@ export const ProcessedVideo: MessageFns<ProcessedVideo> = {
   },
   fromPartial(object: DeepPartial<ProcessedVideo>): ProcessedVideo {
     const message = createBaseProcessedVideo();
-    copyPartialScalars(message, object, 1599, 1606);
+    copyPartialScalars(message, object, 1600, 1607);
     message.capabilities = object.capabilities?.map((e) => e) || undefined;
     return message;
   },
@@ -60366,7 +60391,7 @@ export const Pushname: MessageFns<Pushname> = {
   },
   fromPartial(object: DeepPartial<Pushname>): Pushname {
     const message = createBasePushname();
-    copyPartialScalars(message, object, 1606, 1608);
+    copyPartialScalars(message, object, 1607, 1609);
     return message;
   },
 };
@@ -60483,7 +60508,7 @@ export const QP_Filter: MessageFns<QP_Filter> = {
     const message = createBaseQP_Filter();
     message.filterName = object.filterName ?? undefined;
     message.parameters = object.parameters?.map((e) => QP_FilterParameters.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 1608, 1610);
+    copyPartialScalars(message, object, 1609, 1611);
     return message;
   },
 };
@@ -60620,7 +60645,7 @@ export const QP_FilterParameters: MessageFns<QP_FilterParameters> = {
   },
   fromPartial(object: DeepPartial<QP_FilterParameters>): QP_FilterParameters {
     const message = createBaseQP_FilterParameters();
-    copyPartialScalars(message, object, 1610, 1612);
+    copyPartialScalars(message, object, 1611, 1613);
     return message;
   },
 };
@@ -60674,7 +60699,7 @@ export const QuarantinedMessage: MessageFns<QuarantinedMessage> = {
   },
   fromPartial(object: DeepPartial<QuarantinedMessage>): QuarantinedMessage {
     const message = createBaseQuarantinedMessage();
-    copyPartialScalars(message, object, 1612, 1614);
+    copyPartialScalars(message, object, 1613, 1615);
     return message;
   },
 };
@@ -60762,7 +60787,7 @@ export const Reaction: MessageFns<Reaction> = {
   fromPartial(object: DeepPartial<Reaction>): Reaction {
     const message = createBaseReaction();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 1614, 1618);
+    copyPartialScalars(message, object, 1615, 1619);
     return message;
   },
 };
@@ -60816,7 +60841,7 @@ export const RecentEmojiWeight: MessageFns<RecentEmojiWeight> = {
   },
   fromPartial(object: DeepPartial<RecentEmojiWeight>): RecentEmojiWeight {
     const message = createBaseRecentEmojiWeight();
-    copyPartialScalars(message, object, 1618, 1620);
+    copyPartialScalars(message, object, 1619, 1621);
     return message;
   },
 };
@@ -60935,7 +60960,7 @@ export const ReportingTokenInfo: MessageFns<ReportingTokenInfo> = {
   },
   fromPartial(object: DeepPartial<ReportingTokenInfo>): ReportingTokenInfo {
     const message = createBaseReportingTokenInfo();
-    copyPartialScalars(message, object, 1620, 1622);
+    copyPartialScalars(message, object, 1621, 1623);
     return message;
   },
 };
@@ -61030,7 +61055,7 @@ export const WebRotateEpochInput: MessageFns<WebRotateEpochInput> = {
   },
   fromPartial(object: DeepPartial<WebRotateEpochInput>): WebRotateEpochInput {
     const message = createBaseWebRotateEpochInput();
-    copyPartialScalars(message, object, 1622, 1626);
+    copyPartialScalars(message, object, 1623, 1627);
     message.members = object.members?.map((e) => WebRotateEpochMemberInput.fromPartial(e)) || undefined;
     return message;
   },
@@ -61096,7 +61121,7 @@ export const WebRotateEpochMemberEdge: MessageFns<WebRotateEpochMemberEdge> = {
   },
   fromPartial(object: DeepPartial<WebRotateEpochMemberEdge>): WebRotateEpochMemberEdge {
     const message = createBaseWebRotateEpochMemberEdge();
-    copyPartialScalars(message, object, 1626, 1629);
+    copyPartialScalars(message, object, 1627, 1630);
     return message;
   },
 };
@@ -61183,7 +61208,7 @@ export const WebRotateEpochMemberInput: MessageFns<WebRotateEpochMemberInput> = 
   },
   fromPartial(object: DeepPartial<WebRotateEpochMemberInput>): WebRotateEpochMemberInput {
     const message = createBaseWebRotateEpochMemberInput();
-    copyPartialScalars(message, object, 1629, 1634);
+    copyPartialScalars(message, object, 1630, 1635);
     return message;
   },
 };
@@ -61335,7 +61360,7 @@ export const RotateEpochSuccess: MessageFns<RotateEpochSuccess> = {
   },
   fromPartial(object: DeepPartial<RotateEpochSuccess>): RotateEpochSuccess {
     const message = createBaseRotateEpochSuccess();
-    copyPartialScalars(message, object, 1634, 1636);
+    copyPartialScalars(message, object, 1635, 1637);
     message.backwardEdge = (object.backwardEdge !== undefined && object.backwardEdge !== null)
       ? WebBackwardEdge.fromPartial(object.backwardEdge)
       : undefined;
@@ -61476,7 +61501,7 @@ export const RoutingInfo: MessageFns<RoutingInfo> = {
     const message = createBaseRoutingInfo();
     message.regionId = object.regionId?.map((e) => e) || undefined;
     message.clusterId = object.clusterId?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1636, 1640);
+    copyPartialScalars(message, object, 1637, 1641);
     return message;
   },
 };
@@ -61541,7 +61566,7 @@ export const ScheduledMessageMetadata: MessageFns<ScheduledMessageMetadata> = {
   },
   fromPartial(object: DeepPartial<ScheduledMessageMetadata>): ScheduledMessageMetadata {
     const message = createBaseScheduledMessageMetadata();
-    copyPartialScalars(message, object, 1640, 1643);
+    copyPartialScalars(message, object, 1641, 1644);
     return message;
   },
 };
@@ -61617,7 +61642,7 @@ export const SealThreadIdInput: MessageFns<SealThreadIdInput> = {
   },
   fromPartial(object: DeepPartial<SealThreadIdInput>): SealThreadIdInput {
     const message = createBaseSealThreadIdInput();
-    copyPartialScalars(message, object, 1643, 1647);
+    copyPartialScalars(message, object, 1644, 1648);
     return message;
   },
 };
@@ -61793,7 +61818,7 @@ export const SenderKeyDistributionMessage: MessageFns<SenderKeyDistributionMessa
   },
   fromPartial(object: DeepPartial<SenderKeyDistributionMessage>): SenderKeyDistributionMessage {
     const message = createBaseSenderKeyDistributionMessage();
-    copyPartialScalars(message, object, 1647, 1651);
+    copyPartialScalars(message, object, 1648, 1652);
     return message;
   },
 };
@@ -61858,7 +61883,7 @@ export const SenderKeyMessage: MessageFns<SenderKeyMessage> = {
   },
   fromPartial(object: DeepPartial<SenderKeyMessage>): SenderKeyMessage {
     const message = createBaseSenderKeyMessage();
-    copyPartialScalars(message, object, 1651, 1654);
+    copyPartialScalars(message, object, 1652, 1655);
     return message;
   },
 };
@@ -62055,7 +62080,7 @@ export const SenderKeyStateStructure_SenderChainKey: MessageFns<SenderKeyStateSt
   },
   fromPartial(object: DeepPartial<SenderKeyStateStructure_SenderChainKey>): SenderKeyStateStructure_SenderChainKey {
     const message = createBaseSenderKeyStateStructure_SenderChainKey();
-    copyPartialScalars(message, object, 1654, 1656);
+    copyPartialScalars(message, object, 1655, 1657);
     return message;
   },
 };
@@ -62109,7 +62134,7 @@ export const SenderKeyStateStructure_SenderMessageKey: MessageFns<SenderKeyState
   },
   fromPartial(object: DeepPartial<SenderKeyStateStructure_SenderMessageKey>): SenderKeyStateStructure_SenderMessageKey {
     const message = createBaseSenderKeyStateStructure_SenderMessageKey();
-    copyPartialScalars(message, object, 1656, 1658);
+    copyPartialScalars(message, object, 1657, 1659);
     return message;
   },
 };
@@ -62163,7 +62188,7 @@ export const SenderKeyStateStructure_SenderSigningKey: MessageFns<SenderKeyState
   },
   fromPartial(object: DeepPartial<SenderKeyStateStructure_SenderSigningKey>): SenderKeyStateStructure_SenderSigningKey {
     const message = createBaseSenderKeyStateStructure_SenderSigningKey();
-    copyPartialScalars(message, object, 1658, 1660);
+    copyPartialScalars(message, object, 1659, 1661);
     return message;
   },
 };
@@ -62389,7 +62414,7 @@ export const SessionStructure: MessageFns<SessionStructure> = {
   },
   fromPartial(object: DeepPartial<SessionStructure>): SessionStructure {
     const message = createBaseSessionStructure();
-    copyPartialScalars(message, object, 1660, 1665);
+    copyPartialScalars(message, object, 1661, 1666);
     message.senderChain = (object.senderChain !== undefined && object.senderChain !== null)
       ? SessionStructure_Chain.fromPartial(object.senderChain)
       : undefined;
@@ -62400,7 +62425,7 @@ export const SessionStructure: MessageFns<SessionStructure> = {
     message.pendingPreKey = (object.pendingPreKey !== undefined && object.pendingPreKey !== null)
       ? SessionStructure_PendingPreKey.fromPartial(object.pendingPreKey)
       : undefined;
-    copyPartialScalars(message, object, 1665, 1669);
+    copyPartialScalars(message, object, 1666, 1670);
     return message;
   },
 };
@@ -62484,7 +62509,7 @@ export const SessionStructure_Chain: MessageFns<SessionStructure_Chain> = {
   },
   fromPartial(object: DeepPartial<SessionStructure_Chain>): SessionStructure_Chain {
     const message = createBaseSessionStructure_Chain();
-    copyPartialScalars(message, object, 1669, 1671);
+    copyPartialScalars(message, object, 1670, 1672);
     message.chainKey = (object.chainKey !== undefined && object.chainKey !== null)
       ? SessionStructure_Chain_ChainKey.fromPartial(object.chainKey)
       : undefined;
@@ -62542,7 +62567,7 @@ export const SessionStructure_Chain_ChainKey: MessageFns<SessionStructure_Chain_
   },
   fromPartial(object: DeepPartial<SessionStructure_Chain_ChainKey>): SessionStructure_Chain_ChainKey {
     const message = createBaseSessionStructure_Chain_ChainKey();
-    copyPartialScalars(message, object, 1671, 1673);
+    copyPartialScalars(message, object, 1672, 1674);
     return message;
   },
 };
@@ -62618,7 +62643,7 @@ export const SessionStructure_Chain_MessageKey: MessageFns<SessionStructure_Chai
   },
   fromPartial(object: DeepPartial<SessionStructure_Chain_MessageKey>): SessionStructure_Chain_MessageKey {
     const message = createBaseSessionStructure_Chain_MessageKey();
-    copyPartialScalars(message, object, 1673, 1677);
+    copyPartialScalars(message, object, 1674, 1678);
     return message;
   },
 };
@@ -62727,7 +62752,7 @@ export const SessionStructure_PendingKeyExchange: MessageFns<SessionStructure_Pe
   },
   fromPartial(object: DeepPartial<SessionStructure_PendingKeyExchange>): SessionStructure_PendingKeyExchange {
     const message = createBaseSessionStructure_PendingKeyExchange();
-    copyPartialScalars(message, object, 1677, 1684);
+    copyPartialScalars(message, object, 1678, 1685);
     return message;
   },
 };
@@ -62814,7 +62839,7 @@ export const SessionStructure_PendingPreKey: MessageFns<SessionStructure_Pending
   },
   fromPartial(object: DeepPartial<SessionStructure_PendingPreKey>): SessionStructure_PendingPreKey {
     const message = createBaseSessionStructure_PendingPreKey();
-    copyPartialScalars(message, object, 1684, 1689);
+    copyPartialScalars(message, object, 1685, 1690);
     return message;
   },
 };
@@ -62879,7 +62904,7 @@ export const SessionTransparencyMetadata: MessageFns<SessionTransparencyMetadata
   },
   fromPartial(object: DeepPartial<SessionTransparencyMetadata>): SessionTransparencyMetadata {
     const message = createBaseSessionTransparencyMetadata();
-    copyPartialScalars(message, object, 1689, 1692);
+    copyPartialScalars(message, object, 1690, 1693);
     return message;
   },
 };
@@ -62955,7 +62980,7 @@ export const SignalMessage: MessageFns<SignalMessage> = {
   },
   fromPartial(object: DeepPartial<SignalMessage>): SignalMessage {
     const message = createBaseSignalMessage();
-    copyPartialScalars(message, object, 1692, 1696);
+    copyPartialScalars(message, object, 1693, 1697);
     return message;
   },
 };
@@ -63042,7 +63067,7 @@ export const SignedPreKeyRecordStructure: MessageFns<SignedPreKeyRecordStructure
   },
   fromPartial(object: DeepPartial<SignedPreKeyRecordStructure>): SignedPreKeyRecordStructure {
     const message = createBaseSignedPreKeyRecordStructure();
-    copyPartialScalars(message, object, 1696, 1701);
+    copyPartialScalars(message, object, 1697, 1702);
     return message;
   },
 };
@@ -63173,7 +63198,7 @@ export const StatusAttribution: MessageFns<StatusAttribution> = {
   },
   fromPartial(object: DeepPartial<StatusAttribution>): StatusAttribution {
     const message = createBaseStatusAttribution();
-    copyPartialScalars(message, object, 1701, 1703);
+    copyPartialScalars(message, object, 1702, 1704);
     message.statusReshare = (object.statusReshare !== undefined && object.statusReshare !== null)
       ? StatusAttribution_StatusReshare.fromPartial(object.statusReshare)
       : undefined;
@@ -63313,7 +63338,7 @@ export const StatusAttribution_ExternalShare: MessageFns<StatusAttribution_Exter
   },
   fromPartial(object: DeepPartial<StatusAttribution_ExternalShare>): StatusAttribution_ExternalShare {
     const message = createBaseStatusAttribution_ExternalShare();
-    copyPartialScalars(message, object, 1703, 1707);
+    copyPartialScalars(message, object, 1704, 1708);
     return message;
   },
 };
@@ -63454,7 +63479,7 @@ export const StatusAttribution_Music: MessageFns<StatusAttribution_Music> = {
   },
   fromPartial(object: DeepPartial<StatusAttribution_Music>): StatusAttribution_Music {
     const message = createBaseStatusAttribution_Music();
-    copyPartialScalars(message, object, 1707, 1713);
+    copyPartialScalars(message, object, 1708, 1714);
     return message;
   },
 };
@@ -63630,7 +63655,7 @@ export const StatusAttribution_StatusReshare_Metadata: MessageFns<StatusAttribut
   },
   fromPartial(object: DeepPartial<StatusAttribution_StatusReshare_Metadata>): StatusAttribution_StatusReshare_Metadata {
     const message = createBaseStatusAttribution_StatusReshare_Metadata();
-    copyPartialScalars(message, object, 1713, 1717);
+    copyPartialScalars(message, object, 1714, 1718);
     return message;
   },
 };
@@ -63695,7 +63720,7 @@ export const StatusAttribution_StatusTemplate: MessageFns<StatusAttribution_Stat
   },
   fromPartial(object: DeepPartial<StatusAttribution_StatusTemplate>): StatusAttribution_StatusTemplate {
     const message = createBaseStatusAttribution_StatusTemplate();
-    copyPartialScalars(message, object, 1717, 1720);
+    copyPartialScalars(message, object, 1718, 1721);
     return message;
   },
 };
@@ -63794,7 +63819,7 @@ export const StatusPSA: MessageFns<StatusPSA> = {
   },
   fromPartial(object: DeepPartial<StatusPSA>): StatusPSA {
     const message = createBaseStatusPSA();
-    copyPartialScalars(message, object, 1720, 1722);
+    copyPartialScalars(message, object, 1721, 1723);
     return message;
   },
 };
@@ -63980,7 +64005,7 @@ export const StickerMetadata: MessageFns<StickerMetadata> = {
   },
   fromPartial(object: DeepPartial<StickerMetadata>): StickerMetadata {
     const message = createBaseStickerMetadata();
-    copyPartialScalars(message, object, 1722, 1736);
+    copyPartialScalars(message, object, 1723, 1737);
     return message;
   },
 };
@@ -64060,7 +64085,7 @@ export const SyncActionData: MessageFns<SyncActionData> = {
     message.value = (object.value !== undefined && object.value !== null)
       ? SyncActionValue.fromPartial(object.value)
       : undefined;
-    copyPartialScalars(message, object, 1736, 1738);
+    copyPartialScalars(message, object, 1737, 1739);
     return message;
   },
 };
@@ -65573,7 +65598,7 @@ export const SyncActionValue_AgentAction: MessageFns<SyncActionValue_AgentAction
   },
   fromPartial(object: DeepPartial<SyncActionValue_AgentAction>): SyncActionValue_AgentAction {
     const message = createBaseSyncActionValue_AgentAction();
-    copyPartialScalars(message, object, 1738, 1741);
+    copyPartialScalars(message, object, 1739, 1742);
     return message;
   },
 };
@@ -65951,7 +65976,7 @@ export const SyncActionValue_BizAISettingsNudgeAction: MessageFns<SyncActionValu
   },
   fromPartial(object: DeepPartial<SyncActionValue_BizAISettingsNudgeAction>): SyncActionValue_BizAISettingsNudgeAction {
     const message = createBaseSyncActionValue_BizAISettingsNudgeAction();
-    copyPartialScalars(message, object, 1741, 1744);
+    copyPartialScalars(message, object, 1742, 1745);
     return message;
   },
 };
@@ -66048,7 +66073,7 @@ export const SyncActionValue_BroadcastListParticipant: MessageFns<SyncActionValu
   },
   fromPartial(object: DeepPartial<SyncActionValue_BroadcastListParticipant>): SyncActionValue_BroadcastListParticipant {
     const message = createBaseSyncActionValue_BroadcastListParticipant();
-    copyPartialScalars(message, object, 1744, 1746);
+    copyPartialScalars(message, object, 1745, 1747);
     return message;
   },
 };
@@ -66305,7 +66330,7 @@ export const SyncActionValue_BusinessBroadcastCampaignAction: MessageFns<
     object: DeepPartial<SyncActionValue_BusinessBroadcastCampaignAction>,
   ): SyncActionValue_BusinessBroadcastCampaignAction {
     const message = createBaseSyncActionValue_BusinessBroadcastCampaignAction();
-    copyPartialScalars(message, object, 1746, 1757);
+    copyPartialScalars(message, object, 1747, 1758);
     return message;
   },
 };
@@ -66401,7 +66426,7 @@ export const SyncActionValue_BusinessBroadcastInsightsAction: MessageFns<
     object: DeepPartial<SyncActionValue_BusinessBroadcastInsightsAction>,
   ): SyncActionValue_BusinessBroadcastInsightsAction {
     const message = createBaseSyncActionValue_BusinessBroadcastInsightsAction();
-    copyPartialScalars(message, object, 1757, 1762);
+    copyPartialScalars(message, object, 1758, 1763);
     return message;
   },
 };
@@ -66525,7 +66550,7 @@ export const SyncActionValue_BusinessBroadcastListAction: MessageFns<SyncActionV
       undefined;
     message.listName = object.listName ?? undefined;
     message.labelIds = object.labelIds?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1762, 1764);
+    copyPartialScalars(message, object, 1763, 1765);
     return message;
   },
 };
@@ -66962,7 +66987,7 @@ export const SyncActionValue_ContactAction: MessageFns<SyncActionValue_ContactAc
   },
   fromPartial(object: DeepPartial<SyncActionValue_ContactAction>): SyncActionValue_ContactAction {
     const message = createBaseSyncActionValue_ContactAction();
-    copyPartialScalars(message, object, 1764, 1771);
+    copyPartialScalars(message, object, 1765, 1772);
     return message;
   },
 };
@@ -67193,7 +67218,7 @@ export const SyncActionValue_CustomPaymentMethod: MessageFns<SyncActionValue_Cus
   },
   fromPartial(object: DeepPartial<SyncActionValue_CustomPaymentMethod>): SyncActionValue_CustomPaymentMethod {
     const message = createBaseSyncActionValue_CustomPaymentMethod();
-    copyPartialScalars(message, object, 1771, 1774);
+    copyPartialScalars(message, object, 1772, 1775);
     message.metadata = object.metadata?.map((e) => SyncActionValue_CustomPaymentMethodMetadata.fromPartial(e)) ||
       undefined;
     return message;
@@ -67254,7 +67279,7 @@ export const SyncActionValue_CustomPaymentMethodMetadata: MessageFns<SyncActionV
     object: DeepPartial<SyncActionValue_CustomPaymentMethodMetadata>,
   ): SyncActionValue_CustomPaymentMethodMetadata {
     const message = createBaseSyncActionValue_CustomPaymentMethodMetadata();
-    copyPartialScalars(message, object, 1774, 1776);
+    copyPartialScalars(message, object, 1775, 1777);
     return message;
   },
 };
@@ -67461,7 +67486,7 @@ export const SyncActionValue_CustomerDataAction: MessageFns<SyncActionValue_Cust
   },
   fromPartial(object: DeepPartial<SyncActionValue_CustomerDataAction>): SyncActionValue_CustomerDataAction {
     const message = createBaseSyncActionValue_CustomerDataAction();
-    copyPartialScalars(message, object, 1776, 1787);
+    copyPartialScalars(message, object, 1777, 1788);
     return message;
   },
 };
@@ -67568,7 +67593,7 @@ export const SyncActionValue_DeleteIndividualCallLogAction: MessageFns<SyncActio
       object: DeepPartial<SyncActionValue_DeleteIndividualCallLogAction>,
     ): SyncActionValue_DeleteIndividualCallLogAction {
       const message = createBaseSyncActionValue_DeleteIndividualCallLogAction();
-      copyPartialScalars(message, object, 1787, 1789);
+      copyPartialScalars(message, object, 1788, 1790);
       return message;
     },
   };
@@ -67622,7 +67647,7 @@ export const SyncActionValue_DeleteMessageForMeAction: MessageFns<SyncActionValu
   },
   fromPartial(object: DeepPartial<SyncActionValue_DeleteMessageForMeAction>): SyncActionValue_DeleteMessageForMeAction {
     const message = createBaseSyncActionValue_DeleteMessageForMeAction();
-    copyPartialScalars(message, object, 1789, 1791);
+    copyPartialScalars(message, object, 1790, 1792);
     return message;
   },
 };
@@ -67907,7 +67932,7 @@ export const SyncActionValue_HatchCVMSecretAction: MessageFns<SyncActionValue_Ha
   },
   fromPartial(object: DeepPartial<SyncActionValue_HatchCVMSecretAction>): SyncActionValue_HatchCVMSecretAction {
     const message = createBaseSyncActionValue_HatchCVMSecretAction();
-    copyPartialScalars(message, object, 1791, 1793);
+    copyPartialScalars(message, object, 1792, 1794);
     return message;
   },
 };
@@ -67961,7 +67986,7 @@ export const SyncActionValue_InteractiveMessageAction: MessageFns<SyncActionValu
   },
   fromPartial(object: DeepPartial<SyncActionValue_InteractiveMessageAction>): SyncActionValue_InteractiveMessageAction {
     const message = createBaseSyncActionValue_InteractiveMessageAction();
-    copyPartialScalars(message, object, 1793, 1795);
+    copyPartialScalars(message, object, 1794, 1796);
     return message;
   },
 };
@@ -68058,7 +68083,7 @@ export const SyncActionValue_LabelAssociationAction: MessageFns<SyncActionValue_
   },
   fromPartial(object: DeepPartial<SyncActionValue_LabelAssociationAction>): SyncActionValue_LabelAssociationAction {
     const message = createBaseSyncActionValue_LabelAssociationAction();
-    copyPartialScalars(message, object, 1795, 1797);
+    copyPartialScalars(message, object, 1796, 1798);
     return message;
   },
 };
@@ -68189,7 +68214,7 @@ export const SyncActionValue_LabelEditAction: MessageFns<SyncActionValue_LabelEd
   },
   fromPartial(object: DeepPartial<SyncActionValue_LabelEditAction>): SyncActionValue_LabelEditAction {
     const message = createBaseSyncActionValue_LabelEditAction();
-    copyPartialScalars(message, object, 1797, 1806);
+    copyPartialScalars(message, object, 1798, 1807);
     return message;
   },
 };
@@ -68369,7 +68394,7 @@ export const SyncActionValue_LidContactAction: MessageFns<SyncActionValue_LidCon
   },
   fromPartial(object: DeepPartial<SyncActionValue_LidContactAction>): SyncActionValue_LidContactAction {
     const message = createBaseSyncActionValue_LidContactAction();
-    copyPartialScalars(message, object, 1806, 1810);
+    copyPartialScalars(message, object, 1807, 1811);
     return message;
   },
 };
@@ -68516,7 +68541,7 @@ export const SyncActionValue_MaibaAIFeaturesControlAction: MessageFns<SyncAction
     object: DeepPartial<SyncActionValue_MaibaAIFeaturesControlAction>,
   ): SyncActionValue_MaibaAIFeaturesControlAction {
     const message = createBaseSyncActionValue_MaibaAIFeaturesControlAction();
-    copyPartialScalars(message, object, 1810, 1812);
+    copyPartialScalars(message, object, 1811, 1813);
     return message;
   },
 };
@@ -68682,7 +68707,7 @@ export const SyncActionValue_MarketingMessageAction: MessageFns<SyncActionValue_
   },
   fromPartial(object: DeepPartial<SyncActionValue_MarketingMessageAction>): SyncActionValue_MarketingMessageAction {
     const message = createBaseSyncActionValue_MarketingMessageAction();
-    copyPartialScalars(message, object, 1812, 1819);
+    copyPartialScalars(message, object, 1813, 1820);
     return message;
   },
 };
@@ -68817,7 +68842,7 @@ export const SyncActionValue_MerchantPaymentPartnerAction: MessageFns<SyncAction
     object: DeepPartial<SyncActionValue_MerchantPaymentPartnerAction>,
   ): SyncActionValue_MerchantPaymentPartnerAction {
     const message = createBaseSyncActionValue_MerchantPaymentPartnerAction();
-    copyPartialScalars(message, object, 1819, 1823);
+    copyPartialScalars(message, object, 1820, 1824);
     return message;
   },
 };
@@ -68952,7 +68977,7 @@ export const SyncActionValue_MusicUserIdAction_MusicUserIdMapEntry: MessageFns<
     object: DeepPartial<SyncActionValue_MusicUserIdAction_MusicUserIdMapEntry>,
   ): SyncActionValue_MusicUserIdAction_MusicUserIdMapEntry {
     const message = createBaseSyncActionValue_MusicUserIdAction_MusicUserIdMapEntry();
-    copyPartialScalars(message, object, 1823, 1825);
+    copyPartialScalars(message, object, 1824, 1826);
     return message;
   },
 };
@@ -69028,7 +69053,7 @@ export const SyncActionValue_MuteAction: MessageFns<SyncActionValue_MuteAction> 
   },
   fromPartial(object: DeepPartial<SyncActionValue_MuteAction>): SyncActionValue_MuteAction {
     const message = createBaseSyncActionValue_MuteAction();
-    copyPartialScalars(message, object, 1825, 1829);
+    copyPartialScalars(message, object, 1826, 1830);
     return message;
   },
 };
@@ -69210,7 +69235,7 @@ export const SyncActionValue_NoteEditAction: MessageFns<SyncActionValue_NoteEdit
   },
   fromPartial(object: DeepPartial<SyncActionValue_NoteEditAction>): SyncActionValue_NoteEditAction {
     const message = createBaseSyncActionValue_NoteEditAction();
-    copyPartialScalars(message, object, 1829, 1834);
+    copyPartialScalars(message, object, 1830, 1835);
     return message;
   },
 };
@@ -69359,7 +69384,7 @@ export const SyncActionValue_OutContactAction: MessageFns<SyncActionValue_OutCon
   },
   fromPartial(object: DeepPartial<SyncActionValue_OutContactAction>): SyncActionValue_OutContactAction {
     const message = createBaseSyncActionValue_OutContactAction();
-    copyPartialScalars(message, object, 1834, 1836);
+    copyPartialScalars(message, object, 1835, 1837);
     return message;
   },
 };
@@ -69456,7 +69481,7 @@ export const SyncActionValue_PaymentTosAction: MessageFns<SyncActionValue_Paymen
   },
   fromPartial(object: DeepPartial<SyncActionValue_PaymentTosAction>): SyncActionValue_PaymentTosAction {
     const message = createBaseSyncActionValue_PaymentTosAction();
-    copyPartialScalars(message, object, 1836, 1838);
+    copyPartialScalars(message, object, 1837, 1839);
     return message;
   },
 };
@@ -69997,9 +70022,9 @@ export const SyncActionValue_QuickReplyAction: MessageFns<SyncActionValue_QuickR
   },
   fromPartial(object: DeepPartial<SyncActionValue_QuickReplyAction>): SyncActionValue_QuickReplyAction {
     const message = createBaseSyncActionValue_QuickReplyAction();
-    copyPartialScalars(message, object, 1838, 1840);
+    copyPartialScalars(message, object, 1839, 1841);
     message.keywords = object.keywords?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1840, 1842);
+    copyPartialScalars(message, object, 1841, 1843);
     message.associatedLabelIds = object.associatedLabelIds?.map((e) => e) || undefined;
     return message;
   },
@@ -70513,7 +70538,7 @@ export const SyncActionValue_SettingsSyncAction: MessageFns<SyncActionValue_Sett
   },
   fromPartial(object: DeepPartial<SyncActionValue_SettingsSyncAction>): SyncActionValue_SettingsSyncAction {
     const message = createBaseSyncActionValue_SettingsSyncAction();
-    copyPartialScalars(message, object, 1842, 1877);
+    copyPartialScalars(message, object, 1843, 1878);
     return message;
   },
 };
@@ -70615,7 +70640,7 @@ export const SyncActionValue_SharedDeviceSecretAction: MessageFns<SyncActionValu
   },
   fromPartial(object: DeepPartial<SyncActionValue_SharedDeviceSecretAction>): SyncActionValue_SharedDeviceSecretAction {
     const message = createBaseSyncActionValue_SharedDeviceSecretAction();
-    copyPartialScalars(message, object, 1877, 1879);
+    copyPartialScalars(message, object, 1878, 1880);
     return message;
   },
 };
@@ -70844,7 +70869,7 @@ export const SyncActionValue_StatusPrivacyAction: MessageFns<SyncActionValue_Sta
     const message = createBaseSyncActionValue_StatusPrivacyAction();
     message.mode = object.mode ?? undefined;
     message.userJid = object.userJid?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 1879, 1881);
+    copyPartialScalars(message, object, 1880, 1882);
     message.customLists =
       object.customLists?.map((e) => SyncActionValue_StatusPrivacyAction_CustomList.fromPartial(e)) || undefined;
     message.modes = object.modes?.map((e) => e) || undefined;
@@ -70951,7 +70976,7 @@ export const SyncActionValue_StatusPrivacyAction_CustomList: MessageFns<
     object: DeepPartial<SyncActionValue_StatusPrivacyAction_CustomList>,
   ): SyncActionValue_StatusPrivacyAction_CustomList {
     const message = createBaseSyncActionValue_StatusPrivacyAction_CustomList();
-    copyPartialScalars(message, object, 1881, 1885);
+    copyPartialScalars(message, object, 1882, 1886);
     message.userJid = object.userJid?.map((e) => e) || undefined;
     return message;
   },
@@ -71127,7 +71152,7 @@ export const SyncActionValue_StickerAction: MessageFns<SyncActionValue_StickerAc
   },
   fromPartial(object: DeepPartial<SyncActionValue_StickerAction>): SyncActionValue_StickerAction {
     const message = createBaseSyncActionValue_StickerAction();
-    copyPartialScalars(message, object, 1885, 1898);
+    copyPartialScalars(message, object, 1886, 1899);
     return message;
   },
 };
@@ -71192,7 +71217,7 @@ export const SyncActionValue_SubscriptionAction: MessageFns<SyncActionValue_Subs
   },
   fromPartial(object: DeepPartial<SyncActionValue_SubscriptionAction>): SyncActionValue_SubscriptionAction {
     const message = createBaseSyncActionValue_SubscriptionAction();
-    copyPartialScalars(message, object, 1898, 1901);
+    copyPartialScalars(message, object, 1899, 1902);
     return message;
   },
 };
@@ -71353,7 +71378,7 @@ export const SyncActionValue_SubscriptionsSyncV2Action_PaidFeature: MessageFns<
     object: DeepPartial<SyncActionValue_SubscriptionsSyncV2Action_PaidFeature>,
   ): SyncActionValue_SubscriptionsSyncV2Action_PaidFeature {
     const message = createBaseSyncActionValue_SubscriptionsSyncV2Action_PaidFeature();
-    copyPartialScalars(message, object, 1901, 1905);
+    copyPartialScalars(message, object, 1902, 1906);
     return message;
   },
 };
@@ -71482,7 +71507,7 @@ export const SyncActionValue_SubscriptionsSyncV2Action_SubscriptionInfo: Message
     object: DeepPartial<SyncActionValue_SubscriptionsSyncV2Action_SubscriptionInfo>,
   ): SyncActionValue_SubscriptionsSyncV2Action_SubscriptionInfo {
     const message = createBaseSyncActionValue_SubscriptionsSyncV2Action_SubscriptionInfo();
-    copyPartialScalars(message, object, 1905, 1913);
+    copyPartialScalars(message, object, 1906, 1914);
     return message;
   },
 };
@@ -71610,7 +71635,7 @@ export const SyncActionValue_SyncActionMessageRange: MessageFns<SyncActionValue_
   },
   fromPartial(object: DeepPartial<SyncActionValue_SyncActionMessageRange>): SyncActionValue_SyncActionMessageRange {
     const message = createBaseSyncActionValue_SyncActionMessageRange();
-    copyPartialScalars(message, object, 1913, 1915);
+    copyPartialScalars(message, object, 1914, 1916);
     message.messages = object.messages?.map((e) => SyncActionValue_SyncActionMessage.fromPartial(e)) || undefined;
     return message;
   },
@@ -72011,7 +72036,7 @@ export const SyncActionValue_WASARootSecretAction_RootSecretEntry: MessageFns<
     object: DeepPartial<SyncActionValue_WASARootSecretAction_RootSecretEntry>,
   ): SyncActionValue_WASARootSecretAction_RootSecretEntry {
     const message = createBaseSyncActionValue_WASARootSecretAction_RootSecretEntry();
-    copyPartialScalars(message, object, 1915, 1919);
+    copyPartialScalars(message, object, 1916, 1920);
     return message;
   },
 };
@@ -72401,12 +72426,12 @@ export const SyncdPatch: MessageFns<SyncdPatch> = {
     message.externalMutations = (object.externalMutations !== undefined && object.externalMutations !== null)
       ? ExternalBlobReference.fromPartial(object.externalMutations)
       : undefined;
-    copyPartialScalars(message, object, 1919, 1921);
+    copyPartialScalars(message, object, 1920, 1922);
     message.keyId = (object.keyId !== undefined && object.keyId !== null) ? KeyId.fromPartial(object.keyId) : undefined;
     message.exitCode = (object.exitCode !== undefined && object.exitCode !== null)
       ? ExitCode.fromPartial(object.exitCode)
       : undefined;
-    copyPartialScalars(message, object, 1921, 1923);
+    copyPartialScalars(message, object, 1922, 1924);
     return message;
   },
 };
@@ -72474,7 +72499,7 @@ export const SyncdPlainTextRecord: MessageFns<SyncdPlainTextRecord> = {
     message.value = (object.value !== undefined && object.value !== null)
       ? SyncActionData.fromPartial(object.value)
       : undefined;
-    copyPartialScalars(message, object, 1923, 1925);
+    copyPartialScalars(message, object, 1924, 1926);
     return message;
   },
 };
@@ -72863,7 +72888,7 @@ export const TapLinkAction: MessageFns<TapLinkAction> = {
   },
   fromPartial(object: DeepPartial<TapLinkAction>): TapLinkAction {
     const message = createBaseTapLinkAction();
-    copyPartialScalars(message, object, 1925, 1927);
+    copyPartialScalars(message, object, 1926, 1928);
     return message;
   },
 };
@@ -73459,7 +73484,7 @@ export const UrlTrackingMap_UrlTrackingMapElement: MessageFns<UrlTrackingMap_Url
   },
   fromPartial(object: DeepPartial<UrlTrackingMap_UrlTrackingMapElement>): UrlTrackingMap_UrlTrackingMapElement {
     const message = createBaseUrlTrackingMap_UrlTrackingMapElement();
-    copyPartialScalars(message, object, 1927, 1931);
+    copyPartialScalars(message, object, 1928, 1932);
     return message;
   },
 };
@@ -73543,7 +73568,7 @@ export const UserPassword: MessageFns<UserPassword> = {
   },
   fromPartial(object: DeepPartial<UserPassword>): UserPassword {
     const message = createBaseUserPassword();
-    copyPartialScalars(message, object, 1931, 1933);
+    copyPartialScalars(message, object, 1932, 1934);
     message.transformerArg = object.transformerArg?.map((e) => UserPassword_TransformerArg.fromPartial(e)) || undefined;
     message.transformedData = object.transformedData ?? undefined;
     return message;
@@ -73656,7 +73681,7 @@ export const UserPassword_TransformerArg_Value: MessageFns<UserPassword_Transfor
   },
   fromPartial(object: DeepPartial<UserPassword_TransformerArg_Value>): UserPassword_TransformerArg_Value {
     const message = createBaseUserPassword_TransformerArg_Value();
-    copyPartialScalars(message, object, 1933, 1935);
+    copyPartialScalars(message, object, 1934, 1936);
     return message;
   },
 };
@@ -73770,7 +73795,7 @@ export const UserReceipt: MessageFns<UserReceipt> = {
   },
   fromPartial(object: DeepPartial<UserReceipt>): UserReceipt {
     const message = createBaseUserReceipt();
-    copyPartialScalars(message, object, 1935, 1939);
+    copyPartialScalars(message, object, 1936, 1940);
     message.pendingDeviceJid = object.pendingDeviceJid?.map((e) => e) || undefined;
     message.deliveredDeviceJid = object.deliveredDeviceJid?.map((e) => e) || undefined;
     return message;
@@ -73837,7 +73862,7 @@ export const VerifiedNameCertificate: MessageFns<VerifiedNameCertificate> = {
   },
   fromPartial(object: DeepPartial<VerifiedNameCertificate>): VerifiedNameCertificate {
     const message = createBaseVerifiedNameCertificate();
-    copyPartialScalars(message, object, 1939, 1942);
+    copyPartialScalars(message, object, 1940, 1943);
     return message;
   },
 };
@@ -73932,7 +73957,7 @@ export const VerifiedNameCertificate_Details: MessageFns<VerifiedNameCertificate
   },
   fromPartial(object: DeepPartial<VerifiedNameCertificate_Details>): VerifiedNameCertificate_Details {
     const message = createBaseVerifiedNameCertificate_Details();
-    copyPartialScalars(message, object, 1942, 1945);
+    copyPartialScalars(message, object, 1943, 1946);
     message.localizedNames = object.localizedNames?.map((e) => LocalizedName.fromPartial(e)) || undefined;
     message.issueTime = object.issueTime ?? undefined;
     return message;
@@ -74043,7 +74068,7 @@ export const WebVirtualDeviceOutput: MessageFns<WebVirtualDeviceOutput> = {
   },
   fromPartial(object: DeepPartial<WebVirtualDeviceOutput>): WebVirtualDeviceOutput {
     const message = createBaseWebVirtualDeviceOutput();
-    copyPartialScalars(message, object, 1945, 1951);
+    copyPartialScalars(message, object, 1946, 1952);
     message.encryptedSecretValues =
       (object.encryptedSecretValues !== undefined && object.encryptedSecretValues !== null)
         ? WebEncryptedSecretValuesOutput.fromPartial(object.encryptedSecretValues)
@@ -74112,7 +74137,7 @@ export const WallpaperSettings: MessageFns<WallpaperSettings> = {
   },
   fromPartial(object: DeepPartial<WallpaperSettings>): WallpaperSettings {
     const message = createBaseWallpaperSettings();
-    copyPartialScalars(message, object, 1951, 1954);
+    copyPartialScalars(message, object, 1952, 1955);
     return message;
   },
 };
@@ -74639,7 +74664,7 @@ export const WebFeatures: MessageFns<WebFeatures> = {
   },
   fromPartial(object: DeepPartial<WebFeatures>): WebFeatures {
     const message = createBaseWebFeatures();
-    copyPartialScalars(message, object, 1954, 1999);
+    copyPartialScalars(message, object, 1955, 2000);
     return message;
   },
 };
@@ -75581,7 +75606,7 @@ export const WebMessageInfo: MessageFns<WebMessageInfo> = {
     message.message = (object.message !== undefined && object.message !== null)
       ? Message.fromPartial(object.message)
       : undefined;
-    copyPartialScalars(message, object, 1999, 2013);
+    copyPartialScalars(message, object, 2000, 2014);
     message.messageStubParameters = object.messageStubParameters?.map((e) => e) || undefined;
     message.duration = object.duration ?? undefined;
     message.labels = object.labels?.map((e) => e) || undefined;
@@ -75594,7 +75619,7 @@ export const WebMessageInfo: MessageFns<WebMessageInfo> = {
     message.quotedPaymentInfo = (object.quotedPaymentInfo !== undefined && object.quotedPaymentInfo !== null)
       ? PaymentInfo.fromPartial(object.quotedPaymentInfo)
       : undefined;
-    copyPartialScalars(message, object, 2013, 2019);
+    copyPartialScalars(message, object, 2014, 2020);
     message.mediaData = (object.mediaData !== undefined && object.mediaData !== null)
       ? MediaData.fromPartial(object.mediaData)
       : undefined;
@@ -75615,18 +75640,18 @@ export const WebMessageInfo: MessageFns<WebMessageInfo> = {
       (object.pollAdditionalMetadata !== undefined && object.pollAdditionalMetadata !== null)
         ? PollAdditionalMetadata.fromPartial(object.pollAdditionalMetadata)
         : undefined;
-    copyPartialScalars(message, object, 2019, 2022);
+    copyPartialScalars(message, object, 2020, 2023);
     message.keepInChat = (object.keepInChat !== undefined && object.keepInChat !== null)
       ? KeepInChat.fromPartial(object.keepInChat)
       : undefined;
-    copyPartialScalars(message, object, 2022, 2024);
+    copyPartialScalars(message, object, 2023, 2025);
     message.pinInChat = (object.pinInChat !== undefined && object.pinInChat !== null)
       ? PinInChat.fromPartial(object.pinInChat)
       : undefined;
     message.premiumMessageInfo = (object.premiumMessageInfo !== undefined && object.premiumMessageInfo !== null)
       ? PremiumMessageInfo.fromPartial(object.premiumMessageInfo)
       : undefined;
-    copyPartialScalars(message, object, 2024, 2027);
+    copyPartialScalars(message, object, 2025, 2028);
     message.commentMetadata = (object.commentMetadata !== undefined && object.commentMetadata !== null)
       ? CommentMetadata.fromPartial(object.commentMetadata)
       : undefined;
@@ -75669,7 +75694,7 @@ export const WebMessageInfo: MessageFns<WebMessageInfo> = {
     message.quarantinedMessage = (object.quarantinedMessage !== undefined && object.quarantinedMessage !== null)
       ? QuarantinedMessage.fromPartial(object.quarantinedMessage)
       : undefined;
-    copyPartialScalars(message, object, 2027, 2030);
+    copyPartialScalars(message, object, 2028, 2031);
     message.scheduledMessageMetadata =
       (object.scheduledMessageMetadata !== undefined && object.scheduledMessageMetadata !== null)
         ? ScheduledMessageMetadata.fromPartial(object.scheduledMessageMetadata)
@@ -75819,7 +75844,7 @@ export const WebNotificationsInfo: MessageFns<WebNotificationsInfo> = {
   },
   fromPartial(object: DeepPartial<WebNotificationsInfo>): WebNotificationsInfo {
     const message = createBaseWebNotificationsInfo();
-    copyPartialScalars(message, object, 2030, 2033);
+    copyPartialScalars(message, object, 2031, 2034);
     message.notifyMessages = object.notifyMessages?.map((e) => WebMessageInfo.fromPartial(e)) || undefined;
     return message;
   },
@@ -75885,7 +75910,7 @@ export const BackwardEdge: MessageFns<BackwardEdge> = {
   },
   fromPartial(object: DeepPartial<BackwardEdge>): BackwardEdge {
     const message = createBaseBackwardEdge();
-    copyPartialScalars(message, object, 2033, 2036);
+    copyPartialScalars(message, object, 2034, 2037);
     return message;
   },
 };
@@ -75961,7 +75986,7 @@ export const Command: MessageFns<Command> = {
   },
   fromPartial(object: DeepPartial<Command>): Command {
     const message = createBaseCommand();
-    copyPartialScalars(message, object, 2036, 2040);
+    copyPartialScalars(message, object, 2037, 2041);
     return message;
   },
 };
@@ -76751,7 +76776,7 @@ export const ConsumerApplication_ExtendedTextMessage: MessageFns<ConsumerApplica
     message.text = (object.text !== undefined && object.text !== null)
       ? MessageText.fromPartial(object.text)
       : undefined;
-    copyPartialScalars(message, object, 2040, 2044);
+    copyPartialScalars(message, object, 2041, 2045);
     message.thumbnail = (object.thumbnail !== undefined && object.thumbnail !== null)
       ? SubProtocol.fromPartial(object.thumbnail)
       : undefined;
@@ -76853,7 +76878,7 @@ export const ConsumerApplication_GroupInviteMessage: MessageFns<ConsumerApplicat
   },
   fromPartial(object: DeepPartial<ConsumerApplication_GroupInviteMessage>): ConsumerApplication_GroupInviteMessage {
     const message = createBaseConsumerApplication_GroupInviteMessage();
-    copyPartialScalars(message, object, 2044, 2049);
+    copyPartialScalars(message, object, 2045, 2050);
     message.caption = (object.caption !== undefined && object.caption !== null)
       ? MessageText.fromPartial(object.caption)
       : undefined;
@@ -77094,11 +77119,11 @@ export const ConsumerApplication_LiveLocationMessage: MessageFns<ConsumerApplica
     message.location = (object.location !== undefined && object.location !== null)
       ? ConsumerApplication_Location.fromPartial(object.location)
       : undefined;
-    copyPartialScalars(message, object, 2049, 2052);
+    copyPartialScalars(message, object, 2050, 2053);
     message.caption = (object.caption !== undefined && object.caption !== null)
       ? MessageText.fromPartial(object.caption)
       : undefined;
-    copyPartialScalars(message, object, 2052, 2054);
+    copyPartialScalars(message, object, 2053, 2055);
     return message;
   },
 };
@@ -77163,7 +77188,7 @@ export const ConsumerApplication_Location: MessageFns<ConsumerApplication_Locati
   },
   fromPartial(object: DeepPartial<ConsumerApplication_Location>): ConsumerApplication_Location {
     const message = createBaseConsumerApplication_Location();
-    copyPartialScalars(message, object, 2054, 2057);
+    copyPartialScalars(message, object, 2055, 2058);
     return message;
   },
 };
@@ -77492,7 +77517,7 @@ export const ConsumerApplication_Point: MessageFns<ConsumerApplication_Point> = 
   },
   fromPartial(object: DeepPartial<ConsumerApplication_Point>): ConsumerApplication_Point {
     const message = createBaseConsumerApplication_Point();
-    copyPartialScalars(message, object, 2057, 2059);
+    copyPartialScalars(message, object, 2058, 2060);
     return message;
   },
 };
@@ -77627,7 +77652,7 @@ export const ConsumerApplication_PollCreationMessage: MessageFns<ConsumerApplica
   },
   fromPartial(object: DeepPartial<ConsumerApplication_PollCreationMessage>): ConsumerApplication_PollCreationMessage {
     const message = createBaseConsumerApplication_PollCreationMessage();
-    copyPartialScalars(message, object, 2059, 2061);
+    copyPartialScalars(message, object, 2060, 2062);
     message.options = object.options?.map((e) => ConsumerApplication_Option.fromPartial(e)) || undefined;
     message.selectableOptionsCount = object.selectableOptionsCount ?? undefined;
     return message;
@@ -77683,7 +77708,7 @@ export const ConsumerApplication_PollEncValue: MessageFns<ConsumerApplication_Po
   },
   fromPartial(object: DeepPartial<ConsumerApplication_PollEncValue>): ConsumerApplication_PollEncValue {
     const message = createBaseConsumerApplication_PollEncValue();
-    copyPartialScalars(message, object, 2061, 2063);
+    copyPartialScalars(message, object, 2062, 2064);
     return message;
   },
 };
@@ -77919,7 +77944,7 @@ export const ConsumerApplication_ReactionMessage: MessageFns<ConsumerApplication
   fromPartial(object: DeepPartial<ConsumerApplication_ReactionMessage>): ConsumerApplication_ReactionMessage {
     const message = createBaseConsumerApplication_ReactionMessage();
     message.key = (object.key !== undefined && object.key !== null) ? MessageKey.fromPartial(object.key) : undefined;
-    copyPartialScalars(message, object, 2063, 2068);
+    copyPartialScalars(message, object, 2064, 2069);
     return message;
   },
 };
@@ -78072,7 +78097,7 @@ export const ConsumerApplication_StatusTextMesage: MessageFns<ConsumerApplicatio
     message.text = (object.text !== undefined && object.text !== null)
       ? ConsumerApplication_ExtendedTextMessage.fromPartial(object.text)
       : undefined;
-    copyPartialScalars(message, object, 2068, 2071);
+    copyPartialScalars(message, object, 2069, 2072);
     return message;
   },
 };
@@ -78374,7 +78399,7 @@ export const CreateBackupOutput: MessageFns<CreateBackupOutput> = {
     message.epoch0 = (object.epoch0 !== undefined && object.epoch0 !== null)
       ? Epoch0Output.fromPartial(object.epoch0)
       : undefined;
-    copyPartialScalars(message, object, 2071, 2073);
+    copyPartialScalars(message, object, 2072, 2074);
     return message;
   },
 };
@@ -78490,7 +78515,7 @@ export const DecryptMekForDistributionFromTransportSenderInput: MessageFns<
         object.mekDistribution,
       )
       : undefined;
-    copyPartialScalars(message, object, 2073, 2077);
+    copyPartialScalars(message, object, 2074, 2078);
     message.conf = (object.conf !== undefined && object.conf !== null)
       ? MinosClientConfig.fromPartial(object.conf)
       : undefined;
@@ -78594,7 +78619,7 @@ export const DecryptMekForDistributionFromTransportSenderInput_TransportSenderME
     ): DecryptMekForDistributionFromTransportSenderInput_TransportSenderMEKDistributionSingleRecipient {
       const message =
         createBaseDecryptMekForDistributionFromTransportSenderInput_TransportSenderMEKDistributionSingleRecipient();
-      copyPartialScalars(message, object, 2077, 2082);
+      copyPartialScalars(message, object, 2078, 2083);
       return message;
     },
   };
@@ -78843,7 +78868,7 @@ export const DecryptMekForDistributionInput: MessageFns<DecryptMekForDistributio
   },
   fromPartial(object: DeepPartial<DecryptMekForDistributionInput>): DecryptMekForDistributionInput {
     const message = createBaseDecryptMekForDistributionInput();
-    copyPartialScalars(message, object, 2082, 2090);
+    copyPartialScalars(message, object, 2083, 2091);
     message.conf = (object.conf !== undefined && object.conf !== null)
       ? MinosClientConfig.fromPartial(object.conf)
       : undefined;
@@ -79033,7 +79058,7 @@ export const DecryptMessageInput: MessageFns<DecryptMessageInput> = {
   },
   fromPartial(object: DeepPartial<DecryptMessageInput>): DecryptMessageInput {
     const message = createBaseDecryptMessageInput();
-    copyPartialScalars(message, object, 2090, 2095);
+    copyPartialScalars(message, object, 2091, 2096);
     return message;
   },
 };
@@ -79087,7 +79112,7 @@ export const DecryptMessageOutput: MessageFns<DecryptMessageOutput> = {
   },
   fromPartial(object: DeepPartial<DecryptMessageOutput>): DecryptMessageOutput {
     const message = createBaseDecryptMessageOutput();
-    copyPartialScalars(message, object, 2095, 2097);
+    copyPartialScalars(message, object, 2096, 2098);
     return message;
   },
 };
@@ -79152,7 +79177,7 @@ export const DecryptSelfMmkDistributionInput: MessageFns<DecryptSelfMmkDistribut
   },
   fromPartial(object: DeepPartial<DecryptSelfMmkDistributionInput>): DecryptSelfMmkDistributionInput {
     const message = createBaseDecryptSelfMmkDistributionInput();
-    copyPartialScalars(message, object, 2097, 2100);
+    copyPartialScalars(message, object, 2098, 2101);
     return message;
   },
 };
@@ -79478,7 +79503,7 @@ export const DeriveMailboxAuthKeypairInput: MessageFns<DeriveMailboxAuthKeypairI
   },
   fromPartial(object: DeepPartial<DeriveMailboxAuthKeypairInput>): DeriveMailboxAuthKeypairInput {
     const message = createBaseDeriveMailboxAuthKeypairInput();
-    copyPartialScalars(message, object, 2100, 2102);
+    copyPartialScalars(message, object, 2101, 2103);
     return message;
   },
 };
@@ -79532,7 +79557,7 @@ export const DeriveMailboxAuthKeypairResult: MessageFns<DeriveMailboxAuthKeypair
   },
   fromPartial(object: DeepPartial<DeriveMailboxAuthKeypairResult>): DeriveMailboxAuthKeypairResult {
     const message = createBaseDeriveMailboxAuthKeypairResult();
-    copyPartialScalars(message, object, 2102, 2104);
+    copyPartialScalars(message, object, 2103, 2105);
     return message;
   },
 };
@@ -79586,7 +79611,7 @@ export const DeriveMailboxEncryptionKeypairInput: MessageFns<DeriveMailboxEncryp
   },
   fromPartial(object: DeepPartial<DeriveMailboxEncryptionKeypairInput>): DeriveMailboxEncryptionKeypairInput {
     const message = createBaseDeriveMailboxEncryptionKeypairInput();
-    copyPartialScalars(message, object, 2104, 2106);
+    copyPartialScalars(message, object, 2105, 2107);
     return message;
   },
 };
@@ -79640,7 +79665,7 @@ export const DeriveMailboxEncryptionKeypairResult: MessageFns<DeriveMailboxEncry
   },
   fromPartial(object: DeepPartial<DeriveMailboxEncryptionKeypairResult>): DeriveMailboxEncryptionKeypairResult {
     const message = createBaseDeriveMailboxEncryptionKeypairResult();
-    copyPartialScalars(message, object, 2106, 2108);
+    copyPartialScalars(message, object, 2107, 2109);
     return message;
   },
 };
@@ -79694,7 +79719,7 @@ export const DeriveMailboxSigningKeypairInput: MessageFns<DeriveMailboxSigningKe
   },
   fromPartial(object: DeepPartial<DeriveMailboxSigningKeypairInput>): DeriveMailboxSigningKeypairInput {
     const message = createBaseDeriveMailboxSigningKeypairInput();
-    copyPartialScalars(message, object, 2108, 2110);
+    copyPartialScalars(message, object, 2109, 2111);
     return message;
   },
 };
@@ -79805,7 +79830,7 @@ export const DeriveMailboxSigningKeypairSuccess: MessageFns<DeriveMailboxSigning
   },
   fromPartial(object: DeepPartial<DeriveMailboxSigningKeypairSuccess>): DeriveMailboxSigningKeypairSuccess {
     const message = createBaseDeriveMailboxSigningKeypairSuccess();
-    copyPartialScalars(message, object, 2110, 2112);
+    copyPartialScalars(message, object, 2111, 2113);
     return message;
   },
 };
@@ -79870,7 +79895,7 @@ export const DeriveMessageKeyInput: MessageFns<DeriveMessageKeyInput> = {
   },
   fromPartial(object: DeepPartial<DeriveMessageKeyInput>): DeriveMessageKeyInput {
     const message = createBaseDeriveMessageKeyInput();
-    copyPartialScalars(message, object, 2112, 2115);
+    copyPartialScalars(message, object, 2113, 2116);
     return message;
   },
 };
@@ -79924,7 +79949,7 @@ export const DeriveMessageKeyOutput: MessageFns<DeriveMessageKeyOutput> = {
   },
   fromPartial(object: DeepPartial<DeriveMessageKeyOutput>): DeriveMessageKeyOutput {
     const message = createBaseDeriveMessageKeyOutput();
-    copyPartialScalars(message, object, 2115, 2117);
+    copyPartialScalars(message, object, 2116, 2118);
     return message;
   },
 };
@@ -80100,7 +80125,7 @@ export const DeriveMessagingMailboxKeypairsSuccess: MessageFns<DeriveMessagingMa
   },
   fromPartial(object: DeepPartial<DeriveMessagingMailboxKeypairsSuccess>): DeriveMessagingMailboxKeypairsSuccess {
     const message = createBaseDeriveMessagingMailboxKeypairsSuccess();
-    copyPartialScalars(message, object, 2117, 2121);
+    copyPartialScalars(message, object, 2118, 2122);
     return message;
   },
 };
@@ -80198,7 +80223,7 @@ export const DetachedDevicePublicData: MessageFns<DetachedDevicePublicData> = {
   },
   fromPartial(object: DeepPartial<DetachedDevicePublicData>): DetachedDevicePublicData {
     const message = createBaseDetachedDevicePublicData();
-    copyPartialScalars(message, object, 2121, 2127);
+    copyPartialScalars(message, object, 2122, 2128);
     return message;
   },
 };
@@ -80358,9 +80383,9 @@ export const DeviceOutput: MessageFns<DeviceOutput> = {
   },
   fromPartial(object: DeepPartial<DeviceOutput>): DeviceOutput {
     const message = createBaseDeviceOutput();
-    copyPartialScalars(message, object, 2127, 2132);
+    copyPartialScalars(message, object, 2128, 2133);
     message.supportedEncryptionVersions = object.supportedEncryptionVersions?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 2132, 2136);
+    copyPartialScalars(message, object, 2133, 2137);
     return message;
   },
 };
@@ -80458,7 +80483,7 @@ export const EncryptMekForDistributionInput: MessageFns<EncryptMekForDistributio
   },
   fromPartial(object: DeepPartial<EncryptMekForDistributionInput>): EncryptMekForDistributionInput {
     const message = createBaseEncryptMekForDistributionInput();
-    copyPartialScalars(message, object, 2136, 2138);
+    copyPartialScalars(message, object, 2137, 2139);
     message.fromKeypair = (object.fromKeypair !== undefined && object.fromKeypair !== null)
       ? EncryptMekForDistributionInput_MailboxAuthKP.fromPartial(object.fromKeypair)
       : undefined;
@@ -80527,7 +80552,7 @@ export const EncryptMekForDistributionInput_MailboxAuthKP: MessageFns<EncryptMek
     object: DeepPartial<EncryptMekForDistributionInput_MailboxAuthKP>,
   ): EncryptMekForDistributionInput_MailboxAuthKP {
     const message = createBaseEncryptMekForDistributionInput_MailboxAuthKP();
-    copyPartialScalars(message, object, 2138, 2140);
+    copyPartialScalars(message, object, 2139, 2141);
     return message;
   },
 };
@@ -80581,7 +80606,7 @@ export const EncryptMekForDistributionResult: MessageFns<EncryptMekForDistributi
   },
   fromPartial(object: DeepPartial<EncryptMekForDistributionResult>): EncryptMekForDistributionResult {
     const message = createBaseEncryptMekForDistributionResult();
-    copyPartialScalars(message, object, 2140, 2142);
+    copyPartialScalars(message, object, 2141, 2143);
     return message;
   },
 };
@@ -80767,7 +80792,7 @@ export const EncryptMeksForDistributionFromTransportSenderInput_TransportSigning
     object: DeepPartial<EncryptMeksForDistributionFromTransportSenderInput_TransportSigningKP>,
   ): EncryptMeksForDistributionFromTransportSenderInput_TransportSigningKP {
     const message = createBaseEncryptMeksForDistributionFromTransportSenderInput_TransportSigningKP();
-    copyPartialScalars(message, object, 2142, 2144);
+    copyPartialScalars(message, object, 2143, 2145);
     return message;
   },
 };
@@ -80872,7 +80897,7 @@ export const EncryptMeksForDistributionFromTransportSenderResult: MessageFns<
   ): EncryptMeksForDistributionFromTransportSenderResult {
     const message = createBaseEncryptMeksForDistributionFromTransportSenderResult();
     message.encryptedMeks = object.encryptedMeks?.map((e) => e) || undefined;
-    copyPartialScalars(message, object, 2144, 2148);
+    copyPartialScalars(message, object, 2145, 2149);
     return message;
   },
 };
@@ -81025,7 +81050,7 @@ export const EncryptMessageInput: MessageFns<EncryptMessageInput> = {
   },
   fromPartial(object: DeepPartial<EncryptMessageInput>): EncryptMessageInput {
     const message = createBaseEncryptMessageInput();
-    copyPartialScalars(message, object, 2148, 2159);
+    copyPartialScalars(message, object, 2149, 2160);
     return message;
   },
 };
@@ -81123,7 +81148,7 @@ export const EncryptMessageOutput: MessageFns<EncryptMessageOutput> = {
   },
   fromPartial(object: DeepPartial<EncryptMessageOutput>): EncryptMessageOutput {
     const message = createBaseEncryptMessageOutput();
-    copyPartialScalars(message, object, 2159, 2165);
+    copyPartialScalars(message, object, 2160, 2166);
     return message;
   },
 };
@@ -81243,7 +81268,7 @@ export const EncryptedSecretValuesOutput: MessageFns<EncryptedSecretValuesOutput
   },
   fromPartial(object: DeepPartial<EncryptedSecretValuesOutput>): EncryptedSecretValuesOutput {
     const message = createBaseEncryptedSecretValuesOutput();
-    copyPartialScalars(message, object, 2165, 2173);
+    copyPartialScalars(message, object, 2166, 2174);
     return message;
   },
 };
@@ -81352,7 +81377,7 @@ export const Epoch0Output: MessageFns<Epoch0Output> = {
   },
   fromPartial(object: DeepPartial<Epoch0Output>): Epoch0Output {
     const message = createBaseEpoch0Output();
-    copyPartialScalars(message, object, 2173, 2180);
+    copyPartialScalars(message, object, 2174, 2181);
     return message;
   },
 };
@@ -81450,7 +81475,7 @@ export const EpochPublicData: MessageFns<EpochPublicData> = {
   },
   fromPartial(object: DeepPartial<EpochPublicData>): EpochPublicData {
     const message = createBaseEpochPublicData();
-    copyPartialScalars(message, object, 2180, 2186);
+    copyPartialScalars(message, object, 2181, 2187);
     return message;
   },
 };
@@ -81504,7 +81529,7 @@ export const EpochSignatures: MessageFns<EpochSignatures> = {
   },
   fromPartial(object: DeepPartial<EpochSignatures>): EpochSignatures {
     const message = createBaseEpochSignatures();
-    copyPartialScalars(message, object, 2186, 2188);
+    copyPartialScalars(message, object, 2187, 2189);
     return message;
   },
 };
@@ -81898,21 +81923,21 @@ export const ExtendedContentMessage: MessageFns<ExtendedContentMessage> = {
     message.associatedMessage = (object.associatedMessage !== undefined && object.associatedMessage !== null)
       ? SubProtocol.fromPartial(object.associatedMessage)
       : undefined;
-    copyPartialScalars(message, object, 2188, 2193);
+    copyPartialScalars(message, object, 2189, 2194);
     message.ctas = object.ctas?.map((e) => ExtendedContentMessage_CTA.fromPartial(e)) || undefined;
     message.previews = object.previews?.map((e) => SubProtocol.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 2193, 2197);
+    copyPartialScalars(message, object, 2194, 2198);
     message.favicon = (object.favicon !== undefined && object.favicon !== null)
       ? SubProtocol.fromPartial(object.favicon)
       : undefined;
     message.headerImage = (object.headerImage !== undefined && object.headerImage !== null)
       ? SubProtocol.fromPartial(object.headerImage)
       : undefined;
-    copyPartialScalars(message, object, 2197, 2206);
+    copyPartialScalars(message, object, 2198, 2207);
     message.mentionedJid = object.mentionedJid?.map((e) => e) || undefined;
     message.commands = object.commands?.map((e) => Command.fromPartial(e)) || undefined;
     message.mentions = object.mentions?.map((e) => Mention.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 2206, 2209);
+    copyPartialScalars(message, object, 2207, 2210);
     return message;
   },
 };
@@ -82010,7 +82035,7 @@ export const ExtendedContentMessage_CTA: MessageFns<ExtendedContentMessage_CTA> 
   },
   fromPartial(object: DeepPartial<ExtendedContentMessage_CTA>): ExtendedContentMessage_CTA {
     const message = createBaseExtendedContentMessage_CTA();
-    copyPartialScalars(message, object, 2209, 2215);
+    copyPartialScalars(message, object, 2210, 2216);
     return message;
   },
 };
@@ -82470,7 +82495,7 @@ export const MandrakeDecryptMekInput: MessageFns<MandrakeDecryptMekInput> = {
   },
   fromPartial(object: DeepPartial<MandrakeDecryptMekInput>): MandrakeDecryptMekInput {
     const message = createBaseMandrakeDecryptMekInput();
-    copyPartialScalars(message, object, 2215, 2219);
+    copyPartialScalars(message, object, 2216, 2220);
     message.conf = (object.conf !== undefined && object.conf !== null)
       ? MinosClientConfig.fromPartial(object.conf)
       : undefined;
@@ -82657,7 +82682,7 @@ export const MandrakeDecryptMekInput_PrecomputedEpochSenderPublicData: MessageFn
     object: DeepPartial<MandrakeDecryptMekInput_PrecomputedEpochSenderPublicData>,
   ): MandrakeDecryptMekInput_PrecomputedEpochSenderPublicData {
     const message = createBaseMandrakeDecryptMekInput_PrecomputedEpochSenderPublicData();
-    copyPartialScalars(message, object, 2219, 2221);
+    copyPartialScalars(message, object, 2220, 2222);
     return message;
   },
 };
@@ -82955,7 +82980,7 @@ export const MandrakeEncryptMekInput_DetachedDeviceSender: MessageFns<MandrakeEn
       (object.detachedDevicePublicData !== undefined && object.detachedDevicePublicData !== null)
         ? DetachedDevicePublicData.fromPartial(object.detachedDevicePublicData)
         : undefined;
-    copyPartialScalars(message, object, 2221, 2223);
+    copyPartialScalars(message, object, 2222, 2224);
     return message;
   },
 };
@@ -83023,7 +83048,7 @@ export const MandrakeEncryptMekInput_EpochSender: MessageFns<MandrakeEncryptMekI
     message.epochPublicData = (object.epochPublicData !== undefined && object.epochPublicData !== null)
       ? EpochPublicData.fromPartial(object.epochPublicData)
       : undefined;
-    copyPartialScalars(message, object, 2223, 2225);
+    copyPartialScalars(message, object, 2224, 2226);
     return message;
   },
 };
@@ -83091,7 +83116,7 @@ export const MandrakeEncryptMekInput_MmkSender: MessageFns<MandrakeEncryptMekInp
     message.mmkPublicData = (object.mmkPublicData !== undefined && object.mmkPublicData !== null)
       ? MessagingMailboxPublicData.fromPartial(object.mmkPublicData)
       : undefined;
-    copyPartialScalars(message, object, 2225, 2227);
+    copyPartialScalars(message, object, 2226, 2228);
     return message;
   },
 };
@@ -83224,7 +83249,7 @@ export const MandrakeEncryptMekSuccess: MessageFns<MandrakeEncryptMekSuccess> = 
     message.distributions =
       object.distributions?.map((e) => MandrakeEncryptMekSuccess_MekDistributionSingleRecipient.fromPartial(e)) ||
       undefined;
-    copyPartialScalars(message, object, 2227, 2229);
+    copyPartialScalars(message, object, 2228, 2230);
     return message;
   },
 };
@@ -83370,7 +83395,7 @@ export const MandrakeMekBundle: MessageFns<MandrakeMekBundle> = {
   },
   fromPartial(object: DeepPartial<MandrakeMekBundle>): MandrakeMekBundle {
     const message = createBaseMandrakeMekBundle();
-    copyPartialScalars(message, object, 2229, 2232);
+    copyPartialScalars(message, object, 2230, 2233);
     return message;
   },
 };
@@ -83498,7 +83523,7 @@ export const MandrakeOpenEpochInput: MessageFns<MandrakeOpenEpochInput> = {
   },
   fromPartial(object: DeepPartial<MandrakeOpenEpochInput>): MandrakeOpenEpochInput {
     const message = createBaseMandrakeOpenEpochInput();
-    copyPartialScalars(message, object, 2232, 2238);
+    copyPartialScalars(message, object, 2233, 2239);
     message.previousMmk = (object.previousMmk !== undefined && object.previousMmk !== null)
       ? MessagingMailboxPublicData.fromPartial(object.previousMmk)
       : undefined;
@@ -83703,7 +83728,7 @@ export const MandrakeOpenInitialEpochInput: MessageFns<MandrakeOpenInitialEpochI
   },
   fromPartial(object: DeepPartial<MandrakeOpenInitialEpochInput>): MandrakeOpenInitialEpochInput {
     const message = createBaseMandrakeOpenInitialEpochInput();
-    copyPartialScalars(message, object, 2238, 2241);
+    copyPartialScalars(message, object, 2239, 2242);
     message.detachedDevices = object.detachedDevices?.map((e) => DetachedDevicePublicData.fromPartial(e)) || undefined;
     return message;
   },
@@ -83979,7 +84004,7 @@ export const MandrakeValidateNewMmkResult: MessageFns<MandrakeValidateNewMmkResu
   },
   fromPartial(object: DeepPartial<MandrakeValidateNewMmkResult>): MandrakeValidateNewMmkResult {
     const message = createBaseMandrakeValidateNewMmkResult();
-    copyPartialScalars(message, object, 2241, 2243);
+    copyPartialScalars(message, object, 2242, 2244);
     return message;
   },
 };
@@ -84044,7 +84069,7 @@ export const MekBundle: MessageFns<MekBundle> = {
   },
   fromPartial(object: DeepPartial<MekBundle>): MekBundle {
     const message = createBaseMekBundle();
-    copyPartialScalars(message, object, 2243, 2246);
+    copyPartialScalars(message, object, 2244, 2247);
     return message;
   },
 };
@@ -84120,7 +84145,7 @@ export const Mention: MessageFns<Mention> = {
   },
   fromPartial(object: DeepPartial<Mention>): Mention {
     const message = createBaseMention();
-    copyPartialScalars(message, object, 2246, 2250);
+    copyPartialScalars(message, object, 2247, 2251);
     return message;
   },
 };
@@ -84196,7 +84221,7 @@ export const MerkleMembershipProof: MessageFns<MerkleMembershipProof> = {
   },
   fromPartial(object: DeepPartial<MerkleMembershipProof>): MerkleMembershipProof {
     const message = createBaseMerkleMembershipProof();
-    copyPartialScalars(message, object, 2250, 2254);
+    copyPartialScalars(message, object, 2251, 2255);
     return message;
   },
 };
@@ -84397,7 +84422,7 @@ export const MessagingMailboxPublicData: MessageFns<MessagingMailboxPublicData> 
   },
   fromPartial(object: DeepPartial<MessagingMailboxPublicData>): MessagingMailboxPublicData {
     const message = createBaseMessagingMailboxPublicData();
-    copyPartialScalars(message, object, 2254, 2260);
+    copyPartialScalars(message, object, 2255, 2261);
     return message;
   },
 };
@@ -84451,7 +84476,7 @@ export const MinosClientConfig: MessageFns<MinosClientConfig> = {
   },
   fromPartial(object: DeepPartial<MinosClientConfig>): MinosClientConfig {
     const message = createBaseMinosClientConfig();
-    copyPartialScalars(message, object, 2260, 2262);
+    copyPartialScalars(message, object, 2261, 2263);
     return message;
   },
 };
@@ -85048,7 +85073,7 @@ export const MinosDecryptAndVerifyMessageInput: MessageFns<MinosDecryptAndVerify
   },
   fromPartial(object: DeepPartial<MinosDecryptAndVerifyMessageInput>): MinosDecryptAndVerifyMessageInput {
     const message = createBaseMinosDecryptAndVerifyMessageInput();
-    copyPartialScalars(message, object, 2262, 2266);
+    copyPartialScalars(message, object, 2263, 2267);
     message.metadata = (object.metadata !== undefined && object.metadata !== null)
       ? MinosMessageMetadata.fromPartial(object.metadata)
       : undefined;
@@ -85253,7 +85278,7 @@ export const MinosEncryptAndSignMessageInput: MessageFns<MinosEncryptAndSignMess
   },
   fromPartial(object: DeepPartial<MinosEncryptAndSignMessageInput>): MinosEncryptAndSignMessageInput {
     const message = createBaseMinosEncryptAndSignMessageInput();
-    copyPartialScalars(message, object, 2266, 2269);
+    copyPartialScalars(message, object, 2267, 2270);
     message.metadata = (object.metadata !== undefined && object.metadata !== null)
       ? MinosMessageMetadata.fromPartial(object.metadata)
       : undefined;
@@ -85325,7 +85350,7 @@ export const MinosEncryptAndSignMessageResult: MessageFns<MinosEncryptAndSignMes
   },
   fromPartial(object: DeepPartial<MinosEncryptAndSignMessageResult>): MinosEncryptAndSignMessageResult {
     const message = createBaseMinosEncryptAndSignMessageResult();
-    copyPartialScalars(message, object, 2269, 2272);
+    copyPartialScalars(message, object, 2270, 2273);
     return message;
   },
 };
@@ -85401,7 +85426,7 @@ export const MinosMessageMetadata: MessageFns<MinosMessageMetadata> = {
   },
   fromPartial(object: DeepPartial<MinosMessageMetadata>): MinosMessageMetadata {
     const message = createBaseMinosMessageMetadata();
-    copyPartialScalars(message, object, 2272, 2276);
+    copyPartialScalars(message, object, 2273, 2277);
     return message;
   },
 };
@@ -85499,7 +85524,7 @@ export const MinosOpenEpochInput: MessageFns<MinosOpenEpochInput> = {
   },
   fromPartial(object: DeepPartial<MinosOpenEpochInput>): MinosOpenEpochInput {
     const message = createBaseMinosOpenEpochInput();
-    copyPartialScalars(message, object, 2276, 2282);
+    copyPartialScalars(message, object, 2277, 2283);
     return message;
   },
 };
@@ -85609,7 +85634,7 @@ export const MinosOpenInitialEpochInput: MessageFns<MinosOpenInitialEpochInput> 
   },
   fromPartial(object: DeepPartial<MinosOpenInitialEpochInput>): MinosOpenInitialEpochInput {
     const message = createBaseMinosOpenInitialEpochInput();
-    copyPartialScalars(message, object, 2282, 2285);
+    copyPartialScalars(message, object, 2283, 2286);
     return message;
   },
 };
@@ -85865,7 +85890,7 @@ export const MinosThreadIdFromOneToOneThreadInput: MessageFns<MinosThreadIdFromO
   },
   fromPartial(object: DeepPartial<MinosThreadIdFromOneToOneThreadInput>): MinosThreadIdFromOneToOneThreadInput {
     const message = createBaseMinosThreadIdFromOneToOneThreadInput();
-    copyPartialScalars(message, object, 2285, 2287);
+    copyPartialScalars(message, object, 2286, 2288);
     return message;
   },
 };
@@ -86036,7 +86061,7 @@ export const MinosValidateEpochResult: MessageFns<MinosValidateEpochResult> = {
   },
   fromPartial(object: DeepPartial<MinosValidateEpochResult>): MinosValidateEpochResult {
     const message = createBaseMinosValidateEpochResult();
-    copyPartialScalars(message, object, 2287, 2289);
+    copyPartialScalars(message, object, 2288, 2290);
     return message;
   },
 };
@@ -86268,7 +86293,7 @@ export const MmkDistributionToDetachedDevice: MessageFns<MmkDistributionToDetach
   },
   fromPartial(object: DeepPartial<MmkDistributionToDetachedDevice>): MmkDistributionToDetachedDevice {
     const message = createBaseMmkDistributionToDetachedDevice();
-    copyPartialScalars(message, object, 2289, 2291);
+    copyPartialScalars(message, object, 2290, 2292);
     return message;
   },
 };
@@ -86322,7 +86347,7 @@ export const MmkDistributionToMailbox: MessageFns<MmkDistributionToMailbox> = {
   },
   fromPartial(object: DeepPartial<MmkDistributionToMailbox>): MmkDistributionToMailbox {
     const message = createBaseMmkDistributionToMailbox();
-    copyPartialScalars(message, object, 2291, 2293);
+    copyPartialScalars(message, object, 2292, 2294);
     return message;
   },
 };
@@ -86449,7 +86474,7 @@ export const OrfThreadIdOutput: MessageFns<OrfThreadIdOutput> = {
   },
   fromPartial(object: DeepPartial<OrfThreadIdOutput>): OrfThreadIdOutput {
     const message = createBaseOrfThreadIdOutput();
-    copyPartialScalars(message, object, 2293, 2295);
+    copyPartialScalars(message, object, 2294, 2296);
     return message;
   },
 };
@@ -86544,7 +86569,7 @@ export const RotateEpochInput: MessageFns<RotateEpochInput> = {
   },
   fromPartial(object: DeepPartial<RotateEpochInput>): RotateEpochInput {
     const message = createBaseRotateEpochInput();
-    copyPartialScalars(message, object, 2295, 2299);
+    copyPartialScalars(message, object, 2296, 2300);
     message.members = object.members?.map((e) => RotateEpochMemberInput.fromPartial(e)) || undefined;
     return message;
   },
@@ -86610,7 +86635,7 @@ export const RotateEpochMemberEdge: MessageFns<RotateEpochMemberEdge> = {
   },
   fromPartial(object: DeepPartial<RotateEpochMemberEdge>): RotateEpochMemberEdge {
     const message = createBaseRotateEpochMemberEdge();
-    copyPartialScalars(message, object, 2299, 2302);
+    copyPartialScalars(message, object, 2300, 2303);
     return message;
   },
 };
@@ -86675,7 +86700,7 @@ export const RotateEpochMemberInput: MessageFns<RotateEpochMemberInput> = {
   },
   fromPartial(object: DeepPartial<RotateEpochMemberInput>): RotateEpochMemberInput {
     const message = createBaseRotateEpochMemberInput();
-    copyPartialScalars(message, object, 2302, 2305);
+    copyPartialScalars(message, object, 2303, 2306);
     return message;
   },
 };
@@ -86803,12 +86828,12 @@ export const RotateEpochOutput: MessageFns<RotateEpochOutput> = {
   },
   fromPartial(object: DeepPartial<RotateEpochOutput>): RotateEpochOutput {
     const message = createBaseRotateEpochOutput();
-    copyPartialScalars(message, object, 2305, 2309);
+    copyPartialScalars(message, object, 2306, 2310);
     message.backwardEdge = (object.backwardEdge !== undefined && object.backwardEdge !== null)
       ? BackwardEdge.fromPartial(object.backwardEdge)
       : undefined;
     message.memberEdges = object.memberEdges?.map((e) => RotateEpochMemberEdge.fromPartial(e)) || undefined;
-    copyPartialScalars(message, object, 2309, 2311);
+    copyPartialScalars(message, object, 2310, 2312);
     return message;
   },
 };
@@ -86933,7 +86958,7 @@ export const SubProtocol: MessageFns<SubProtocol> = {
   },
   fromPartial(object: DeepPartial<SubProtocol>): SubProtocol {
     const message = createBaseSubProtocol();
-    copyPartialScalars(message, object, 2311, 2313);
+    copyPartialScalars(message, object, 2312, 2314);
     return message;
   },
 };
@@ -87042,7 +87067,7 @@ export const VirtualDeviceOutput: MessageFns<VirtualDeviceOutput> = {
   },
   fromPartial(object: DeepPartial<VirtualDeviceOutput>): VirtualDeviceOutput {
     const message = createBaseVirtualDeviceOutput();
-    copyPartialScalars(message, object, 2313, 2319);
+    copyPartialScalars(message, object, 2314, 2320);
     message.encryptedSecretValues =
       (object.encryptedSecretValues !== undefined && object.encryptedSecretValues !== null)
         ? EncryptedSecretValuesOutput.fromPartial(object.encryptedSecretValues)
@@ -87294,7 +87319,7 @@ export const Reportable: MessageFns<Reportable> = {
   },
   fromPartial(object: DeepPartial<Reportable>): Reportable {
     const message = createBaseReportable();
-    copyPartialScalars(message, object, 2319, 2323);
+    copyPartialScalars(message, object, 2320, 2324);
     return message;
   },
 };
@@ -87328,7 +87353,7 @@ function copyPartialScalars(message: any, object: any, start: number, end: numbe
   }
 }
 
-const partialScalarKeys: readonly string[] = ["enabled","trigger","settingTimestamp","initiatedByMe","rawId","timestamp","keyIndex","accountType","deviceType","rawId","timestamp","currentIndex","details","accountSignatureKey","accountSignature","deviceSignature","details","hmac","accountType","details","accountSignature","accountSignatureKey","type","title","promptText","sessionId","imageWdsIdentifier","imageTintColor","imageBackgroundColor","cardTypeId","collectionId","expectedMediaCount","hasGlobalCaption","collectionId","uploadOrderIndex","createdWithGenAi","editedWithGenAi","highlightType","codeContent","title","profileIconUrl","thumbnailUrl","videoUrl","type","version","url","loopCount","imagePreviewUrl","imageHighResUrl","sourceUrl","imageText","alignment","tapLinkUrl","latexExpression","url","width","height","fontHeight","imageTopPadding","imageLeadingPadding","imageBottomPadding","imageTrailingPadding","centerLatitude","centerLongitude","latitudeDelta","longitudeDelta","annotationNumber","latitude","longitude","title","body","type","sourceChatJid","lid","username","countryCode","isUsernameDeleted","pnLearnState","accesstoken","fbid","nonce","encryptedPassword","url","buttonTitle","devicePublicKey","epochAuthPublicKey","epochAuthPublicKeySig","epochStoragePublicKey","epochStoragePublicKeySig","epochStoragePrivateKey","orfClientState","epochId","epochAnonId","encryptedEpochKey","senderAuthPubKey","nextEpochId","downloadImages","downloadAudio","downloadVideo","downloadDocuments","fbid","password","encryptedPrevEpochAnonId","encryptedPrevEpochRootKey","prevEpochRootKeyFingerprint","whatsappBizAcctFbid","whatsappAcctNumber","issueTime","hostStorage","accountType","whatsappAcctEmail","signed","revoked","hostStorage","actualActors","privacyModeTs","featureControls","ageCollectionEligible","shouldTriggerAgeCollectionOnClient","ageCollectionType","token","clientPublicKey","commandName","commandDescription","commandPrompt","kind","text","kindNegative","kindPositive","kindReport","selectedRequestId","surveyId","simonSessionFbid","responseOtid","responseTimestampMsString","isSelectedResponsePrimary","messageIdToEdit","tessaEvent","tessaSessionFbid","simonSessionFbid","surveyId","primaryResponseId","testArmName","timestampMsString","isSurveyExpired","clickDwellTimeMsString","responseDwellTimeMsString","selectedResponseId","imagineType","shortPrompt","acAuthTokens","acErrorCode","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","mimetype","orientationType","fact","factId","type","proactiveMessageCampaignId","botEntryPointOrigin","forwardScore","conversationStarterPromptId","botResponseId","destinationId","destinationEntryPoint","threadOrigin","modelType","premiumModelStatus","modelNameOverride","provider","pluginType","thumbnailCdnUrl","profilePhotoCdnUrl","searchProviderUrl","referenceIndex","expectedLinksCount","searchQuery","deprecatedField","parentPluginType","faviconCdnUrl","statusTitle","statusBody","status","isReasoning","isEnhancedSearch","title","provider","sourceUrl","favIconUrl","sourceTitle","provider","sourceUrl","sectionTitle","sectionBody","promotionType","buttonTitle","prompt","promptId","featureType","remainingQuota","expirationTimestamp","action","name","nextTriggerTimestamp","frequency","bloksVersioningId","pixelDensity","toolCallId","resolutionDataSerialized","sessionId","sessionSource","version","useCase","signature","useCase","ski","provider","thumbnailCdnUrl","sourceProviderUrl","sourceQuery","faviconCdnUrl","citationNumber","sourceTitle","primaryResponseId","surveyCtaHasRendered","callResult","isDndMode","silenceReason","duration","startTime","isIncoming","isVideo","isCallLink","callLinkToken","scheduledCallId","callId","callCreatorJid","groupJid","userJid","callResult","details","signature","serial","issuerSerial","key","notBefore","notAfter","text","omittedUrl","conversionSource","conversionData","sourceUrl","sourceId","sourceType","title","description","thumbnail","thumbnailUrl","mediaType","mediaUrl","isSuspiciousLink","context","sourceUrl","icebreaker","phone","title","subtitle","cmsId","imageUrl","isChatDbLidMigrated","isSyncdPureLidSession","isSyncdSnapshotRecoveryEnabled","isHsThumbnailSyncEnabled","subscriptionSyncPayload","isBotJidDbMigrated","companionAddPeerPayload","isCompanionRegistrationFgsEnabled","dnsMethod","appCached","eRegid","eKeytype","eIdent","eSkeyId","eSkeyVal","eSkeySig","buildHash","deviceProps","staticUnbound","onlineSigned","accountId","token","enableReadReceipts","mcc","mnc","osVersion","manufacturer","device","osBuildNumber","phoneId","releaseChannel","localeLanguageIso6391","localeCountryIso31661Alpha2","deviceBoard","deviceExpId","deviceType","deviceModelType","distributionChannel","primary","secondary","tertiary","quaternary","quinary","refToken","version","webSubPlatform","browser","browserVersion","usesParticipantInKey","supportsStarredMessages","supportsDocumentMessages","supportsUrlMessages","supportsMediaRetry","supportsE2EImage","supportsE2EVideo","supportsE2EAudio","supportsE2EDocument","documentTypes","features","dirtyVersion","operation","publicKey","deviceType","ref","orfClientState","backupId","advertiserName","mediaType","jpegThumbnail","caption","entryPoint","signedPayload","pillType","actionUrl","businessName","businessCategory","businessIsOpen","businessIsOpenSnapshotMs","showMmDisclosure","encryptedSignalTokenConsented","key","stringData","intData","floatData","title","body","mediaType","thumbnailUrl","mediaUrl","thumbnail","sourceType","sourceId","sourceUrl","containsAutoReply","renderLargerThumbnail","showAdAttribution","ctwaClid","ref","clickToWhatsappCall","adContextPreviewDismissed","sourceApp","automatedGreetingMessageShown","greetingMessageBody","ctaPayload","disableNudge","originalImageUrl","automatedGreetingMessageCtaType","wtwaAdFormat","adType","wtwaWebsiteUrl","adPreviewUrl","containsCtwaFlowsAutoReply","agmThumbnailStrategy","agmTitleStrategy","agmSubtitleStrategy","agmHeaderInteractionStrategy","containsCtwaFlowsAutoLabel","productId","containsCtwaPromo","ctwaPromoResponseId","ctwaPromoOfferId","ctwaPromoAdEntryId","ctwaPromoResponseExpiresAtSeconds","ctwaPromoSchemaVersion","ctwaPromoAdgroupId","cannotBeReactedTo","cannotBeRanked","canRequestFeedback","canBeReshared","canReceiveMultiReact","newsletterJid","serverMessageId","newsletterName","contentType","accessibilityText","profileName","audienceType","listName","listEmoji","orgId","utmSource","utmCampaign","newJid","oldJid","lastMsgTimestamp","unreadCount","readOnly","endOfHistoryTransfer","ephemeralExpiration","ephemeralSettingTimestamp","endOfHistoryTransferType","conversationTimestamp","name","pHash","notSpam","archived","unreadMentionCount","markedAsUnread","tcToken","tcTokenTimestamp","contactPrimaryIdentityKey","pinned","muteEndTime","mediaVisibility","tcTokenSenderTimestamp","suspended","terminated","createdAt","createdBy","description","support","isParentGroup","parentGroupId","isDefaultSubgroup","displayName","pnJid","shareOwnPn","pnhDuplicateLidThread","lidJid","username","lidOriginType","commentsCount","locked","systemMessageToInsert","capiCreatedGroup","accountLid","limitSharing","limitSharingSettingTimestamp","limitSharingTrigger","limitSharingInitiatedByMe","maibaAiThreadEnabled","isMarketingMessageThread","isSenderNewAccount","afterReadDuration","isSenderSuspicious","appealStatus","appealUpdateTime","authAgentParentCompanyName","authAgentObaPhoneNumber","isWorkGroup","nonE2EeType","contactAccountEncryptionAttestationType","recoveryCode","userId","epochRootKey","epochAnonId","threadId","encryptionVersion","ciphertext","epochRootKey","epochAnonId","threadId","recoveryCode","userId","chatDbMigrationTimestamp","supportVersion","importListEnabled","companionSupportEnabled","campaignSyncEnabled","insightsSyncEnabled","recipientLimit","proCompanionSupportEnabled","effectiveMigrated","countdownEndsAt","rolledBack","generation","signature","senderKeyHash","senderTimestamp","senderAccountType","receiverAccountType","recipientKeyHash","recipientTimestamp","publicKey","epochAuthPublicKey","epochAuthPublicKeySig","epochStoragePublicKey","epochStoragePublicKeySig","encryptionVersionSignature","clientVersion","ocmfClientState","epochStoragePrivateKey","epochAuthPrivateKey","deviceEpochHmac","platformType","requireFullSync","primary","secondary","tertiary","quaternary","quinary","fullSyncDaysLimit","fullSyncSizeMbLimit","storageQuotaMb","inlineInitialPayloadInE2EeMsg","recentSyncDaysLimit","supportCallLogHistory","supportBotUserAgentChatHistory","supportCagReactionsAndPolls","supportBizHostedMsg","supportRecentSyncChunkMessageCountTuning","supportHostedGroupMsg","supportFbidBotChatHistory","supportAddOnHistorySyncMigration","supportMessageAssociation","supportGroupHistory","onDemandReady","supportGuestChat","completeOnDemandReady","thumbnailSyncDaysLimit","initialSyncMaxMessagesPerChat","supportManusHistory","supportHatchHistory","supportInlineContacts","supportNewsletter","supportUniversalReachChat","supportOmittedConversationMetadata","musicContentMediaId","songId","author","title","artworkDirectPath","artworkSha256","artworkEncSha256","artistAttribution","countryBlocklist","isExplicit","artworkMediaKey","musicSongStartTimeInMs","derivedContentStartTimeInMs","overlapDurationInMs","epochRootKey","mailboxRootKey","orfClientState","epochAnonId","epochId","threadId","waCanonicalUserFbid","timestampMs","backupId","plaintextPayload","stanzaId","encryptedProtobuf","orfThreadId","valueSecretRef","offlineThreadingId","timestampMs","encryptedPayload","iv","encryptedDevicePrivateKey","encryptedObliviousValidationTokenBlob","encryptedEpochStoragePrivateKey","encryptedOcmfClientState","encryptedMailboxRootKeyBlob","encryptedEpochAnonId","encryptedEpochRootKey","duration","timestamp","epochAnonId","epochRootKeyFingerprint","epochRootKey","serverEpochId","epochAnonId","serverEpochId","epochAnonId","epochRootKey","isUpdated","selfAccessStatus","selfRsvpStatus","selfAdditionalGuestCount","selfInviteeLastUpdatedTsUsec","code","text","mediaKey","directPath","handle","fileSizeBytes","fileSha256","fileEncSha256","minVersion","maxVersion","isMessage","publicKey","pnIdentifier","lidIdentifier","usernameIdentifier","hostedState","hashedPublicKey","encryptedEntropy","authPublicKey","botName","botJid","creatorName","showIndividualNotificationsPreview","showGroupNotificationsPreview","disappearingModeDuration","disappearingModeTimestamp","fontSize","securityNotifications","autoUnarchiveChats","videoQualityMode","photoQualityMode","memberTagPrompt","schemaVersion","prompt","memberTag","groupJid","groupSubject","userJid","rank","keyId","rootKey","isCurrent","groupRootKey","keyId","expiryTimestampMs","createdTimestampMs","static","payload","extendedCiphertext","paddedBytes","simulateXxkemFs","ephemeral","static","payload","useExtended","extendedCiphertext","paddedBytes","sendServerHelloPaddedBytes","simulateXxkemFs","pqMode","extendedEphemeral","ephemeral","static","payload","extendedStatic","paddingBytes","extendedCiphertext","data","timestampMs","requestId","chunkOrder","progress","threadIdUserSecret","threadDsTimeframeOffset","companionMetaNonce","shareableChatIdentifierEncryptionKey","displayText","phoneNumber","displayText","id","displayText","url","consentedUsersUrl","webviewPresentation","publicKey","privateKey","verified","actionSeq","tessaSessionId","simonSessionId","simonSurveyId","tessaRootId","requestId","tessaEvent","invitationHeaderText","invitationBodyText","invitationCtaText","invitationCtaUrl","surveyTitle","surveyContinueButtonText","surveySubmitButtonText","privacyStatementFull","feedbackToastText","startQuestionIndex","stringValue","numericValue","textTranslated","text","url","questionText","questionId","pnJid","lidJid","fullName","firstName","username","keepType","serverTimestamp","deviceJid","clientTimestampMs","serverTimestampMs","id","baseKey","ratchetKey","identityKey","baseKeySignature","pn","assignedLid","latestLid","sharingLimited","trigger","limitSharingSettingTimestamp","initiatedByMe","lg","lc","verifiedName","degreesLatitude","degreesLongitude","name","mediaKeyDomain","e2EeMediaKey","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","serverMediaType","uploadToken","validatedTimestamp","sidecar","objectId","fbid","handle","filename","size","lastDownloadAttemptTimestamp","fileSha256","fileEncSha256","directPath","mediaKey","mediaKeyTimestamp","objectId","expressPathUrl","fileEncSha256","fileLength","stanzaId","directPath","result","messageSecret","label","labelTimestamp","showAdminBadge","requestId","keyId","keyFingerprint","expectedImageCount","expectedVideoCount","rawId","currentIndex","url","mimetype","fileSha256","fileLength","seconds","ptt","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","streamingSidecar","waveform","backgroundArgb","viewOnce","accessibilityLabel","sessionId","mediaType","masterKey","caption","botJid","historyShareCutoffTimestamp","contentText","footerText","headerType","text","name","paramsJson","type","selectedDisplayText","callKey","conversionSource","conversionData","conversionDelaySeconds","ctwaSignals","ctwaPayload","nativeFlowCallButtonPayload","deeplinkPayload","callEntryPoint","callReason","isVideo","callOutcome","durationSecs","callType","jid","callOutcome","displayName","id","animatedWallpaperId","dimLevel","directPath","mediaKey","fileEncSha256","fileSha256","dimLevel","backgroundLightArgb","backgroundDarkArgb","isDoodleEnabled","doodleLightArgb","doodleDarkArgb","stockImageId","dimLevel","settingTimestampMs","clearTheme","colorSchemeId","status","senderNotificationTimestampMs","consumerLid","consumerPhoneNumber","handoffNotificationText","extraJson","providerId","product","encPayload","encIv","conditionalRevealMessageType","revealKeyId","displayName","vcard","url","mimetype","title","fileSha256","fileLength","pageCount","mediaKey","fileName","fileEncSha256","directPath","mediaKeyTimestamp","contactVcard","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","jpegThumbnail","thumbnailHeight","thumbnailWidth","caption","accessibilityLabel","qrUrl","encPayload","encIv","encPayload","encIv","encPayload","encIv","eventId","eventTitle","jpegThumbnail","startTime","caption","isCanceled","endTime","callLink","coverImageHandle","locationName","lastUpdatedTsUsec","status","isCanceled","name","description","joinLink","startTime","endTime","extraGuestsAllowed","isScheduleCall","hasReminder","reminderOffsetSec","response","timestampMs","extraGuestCount","text","matchedText","description","title","textArgb","backgroundArgb","font","previewType","jpegThumbnail","doNotPlayInline","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","mediaKey","mediaKeyTimestamp","thumbnailHeight","thumbnailWidth","inviteLinkGroupType","inviteLinkParentGroupSubjectV2","inviteLinkParentGroupThumbnailV2","inviteLinkGroupTypeV2","viewOnce","videoHeight","videoWidth","historyFromTimestamp","historyDurationDays","requestId","businessProduct","opaqueClientData","groupJid","inviteCode","inviteExpiration","groupName","jpegThumbnail","caption","namespace","elementName","fallbackLg","fallbackLc","deterministicLg","deterministicLc","currencyCode","amount1000","dayOfWeek","year","month","dayOfMonth","hour","minute","calendar","stanzaId","messageSecretProof","fileSha256","fileLength","mediaKey","fileEncSha256","directPath","syncType","chunkOrder","originalMessageId","progress","oldestMsgInChunkTimestampSec","initialHistBootstrapInlinePayload","peerDataRequestSessionId","uuid","data","type","fallback","messageVersion","carouselCardType","bizJid","id","messageVersion","text","hasMediaAttachment","title","subtitle","hasMediaAttachment","messageParamsJson","messageVersion","name","buttonParamsJson","id","surface","messageVersion","text","format","name","paramsJson","version","note","token","attachmentType","attachmentMimetype","attachmentMediaKey","attachmentMediaKeyTimestamp","attachmentFileSha256","attachmentFileEncSha256","attachmentDirectPath","attachmentJpegThumbnail","keepType","timestampMs","fbExperimentId","linkMediaDuration","socialMediaPostType","linkInlineVideoMuted","videoContentUrl","videoContentCaption","videoId","title","description","buttonText","listType","productId","jpegThumbnail","title","description","rowId","title","listType","degreesLatitude","degreesLongitude","accuracyInMeters","speedInMps","degreesClockwiseFromMagneticNorth","caption","sequenceNumber","timeOffset","jpegThumbnail","degreesLatitude","degreesLongitude","name","address","url","isLive","accuracyInMeters","speedInMps","degreesClockwiseFromMagneticNorth","comment","jpegThumbnail","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","mediaKey","mediaKeyTimestamp","thumbnailHeight","thumbnailWidth","userJidString","verified","verifiedIdentityKey","actionSeq","mimetype","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","oldestMessageTimestampInWindow","messageCount","oldestMessageTimestampInBundle","includesChatTheme","songUri","artworkUri","style","startTimeInMs","endTimeInMs","text","startIndex","endIndex","startOffsetMs","endOffsetMs","newsletterJid","newsletterName","jpegThumbnail","caption","inviteExpiration","newsletterJid","newsletterName","jpegThumbnail","caption","orderId","thumbnail","itemCount","status","surface","message","orderTitle","sellerJid","token","totalAmount1000","totalCurrencyCode","payeeName","payerName","transactionTimestampMs","transactionId","status","type","platform","messageParamsJson","serviceType","expiryTimestamp","incentiveEligible","referralId","inviteType","reminderId","instanceId","description","frequency","status","payeeVpa","payeeJid","payerJid","type","flowId","stanzaId","galaxyFlowDownloadRequestId","agmId","syncType","chunkOrder","chunkNotificationId","regenerateChunk","chatJid","oldestMsgId","oldestMsgFromMe","onDemandMsgCount","oldestMsgTimestampMs","accountLid","supportInlineResponse","mode","conversationCount","messagesPerConversation","url","includeHqThumbnail","collectionName","timestamp","peerDataOperationRequestType","stanzaId","campaignId","timestampMs","contactJid","state","nonce","waFbid","forceRefresh","collectionVersion","primaryDurationMs","uniqueContactCount","flowId","galaxyFlowDownloadRequestId","fileName","mimetype","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","fileLength","syncType","chunkOrder","requestId","responseCode","canRecover","url","title","description","thumbData","matchText","previewType","directPath","thumbHash","encThumbHash","mediaKey","mediaKeyTimestampMs","thumbWidth","thumbHeight","isBusinessVerified","providerName","amount","offset","currency","collectionSnapshot","isCompressed","nonce","waEntFbid","type","senderTimestampMs","encKey","name","pollContentType","pollType","endTime","hideParticipantName","allowAddOption","optionName","optionHash","encPayload","encIv","optionName","optionVoteCount","pollNameHash","lastEditStanzaId","body","footer","title","description","productId","title","description","currencyCode","priceAmount1000","retailerId","url","productImageCount","firstImageId","salePriceAmount1000","signedUrl","type","ephemeralExpiration","ephemeralSettingTimestamp","text","groupingKey","senderTimestampMs","updateType","senderTimestampMs","currencyCodeIso4217","amount1000","requestFrom","expiryTimestamp","localChatState","welcomeTrigger","scheduledTimestampMs","callType","title","encPayload","encIv","secretEncType","remoteKeyId","groupId","axolotlSenderKeyDistributionMessage","epoch","kind","keyData","description","requesterJid","splitId","participantJid","type","text","thumbnail","stickerKey","type","url","fileSha256","fileEncSha256","mediaKey","mimetype","height","width","directPath","fileLength","mediaKeyTimestamp","firstFrameLength","firstFrameSidecar","isAnimated","pngThumbnail","stickerSentTs","isAvatar","isAiSticker","isLottie","accessibilityLabel","premium","emojis","stickerPackId","name","publisher","fileLength","fileSha256","fileEncSha256","mediaKey","directPath","caption","packDescription","mediaKeyTimestamp","trayIconFileName","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","thumbnailHeight","thumbnailWidth","imageDataHash","stickerPackSize","stickerPackOrigin","fileName","isAnimated","accessibilityLabel","isLottie","mimetype","premium","rmrSource","requestTimestamp","selectedId","selectedDisplayText","selectedIndex","selectedCarouselCardIndex","hydratedContentText","hydratedFooterText","templateId","maskLinkedDevices","username","caption","thumbnailImageUrl","profilePictureUrl","url","mimetype","fileSha256","fileLength","seconds","mediaKey","caption","gifPlayback","height","width","fileEncSha256","directPath","mediaKeyTimestamp","jpegThumbnail","streamingSidecar","gifAttribution","viewOnce","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","staticUrl","externalShareFullVideoDurationInSeconds","motionPhotoPresentationOffsetMs","metadataUrl","videoSourceType","dashManifestUrl","smartThumbnailTs","payloadSchemaVersion","requestId","scopeHint","senderTimestampMs","serverTimestampMs","status","messageAddOnDurationInSecs","messageAddOnExpiryType","deviceListMetadataVersion","messageSecret","paddingBytes","messageAddOnDurationInSecs","botMessageSecret","reportingTokenVersion","messageAddOnExpiryType","capiCreatedGroup","supportPayload","weblinkRenderConfig","teeBotMetadata","associatedPrimaryIdentityKey","teeContextAnchorMessageId","remoteJid","fromMe","id","participant","version","encIv","encPayload","value","offset","currencyCode","body","caption","lng","isLive","lat","paymentAmount1000","paymentNoteMsgBody","matchedText","title","description","futureproofBuffer","clientUrl","loc","pollName","pollSelectableOptionsCount","messageSecret","originalSelfAuthor","senderTimestampMs","pollUpdateParentKey","isSentCagPollCreation","pollContentType","pollType","correctOptionIndex","encReactionTargetMessageKey","encReactionEncPayload","encReactionEncIv","botMessageSecret","targetMessageKey","encPayload","encIv","eventName","isEventCanceled","eventDescription","eventJoinLink","eventStartTime","eventEndTime","eventIsScheduledCall","eventExtraGuestsAllowed","plainProtobufBytes","quarantineExtractedText","pollEndTime","pollHideVoterNames","pollAllowAddOption","sharableEventInviteId","sharableEventInviteTitle","sharableEventInviteStartTime","sharableEventInviteEndTime","sharableEventInviteCaption","sharableEventInviteIsCanceled","sharableEventInviteJpegThumbnail","sharableEventInviteCallLink","mediaPngThumbnail","qrUrl","pollAddedOptionName","sharableEventInviteStatus","sharableEventInviteLocationName","sharableEventInviteCoverImageHandle","sharableEventInviteLastUpdatedTsUsec","degreesLatitude","degreesLongitude","name","address","url","jpegThumbnail","musicContentMediaId","songId","author","title","songUri","artworkUri","style","songStartTimeMs","clipDurationMs","isExplicit","countryBlocklist","artistAttribution","artworkDirectPath","artworkSha256","artworkEncSha256","artworkMediaKey","consumptionCheckedAtS","isAvailableForConsumption","startTimeMs","endTimeMs","text","startIndex","endIndex","startOffsetMs","endOffsetMs","name","hash","addOptionMsgKey","localId","addOptionMsgT","details","signature","serial","issuer","expires","subject","key","messageTimestamp","participant","messageVibrate","messagePopup","messageLight","lowPriorityNotifications","reactionsMuted","callVibrate","snapshotId","snapshotTimestampMs","batchIndex","batchCount","complete","backupId","sealedThreadId","threadId","sealEpochAnonId","orfClientState","threadId","companionPublicKey","companionIdentityKey","advSecret","userJid","leaveReason","leaveTs","currentLthash","newLthash","patchVersion","collectionName","firstFourBytesFromAHashOfSnapshotMacKey","newLthashSubtract","numberAdd","numberRemove","numberOverride","senderPlatform","isSenderPrimary","id","fileLength","width","height","mimetype","placeholderArgb","textArgb","subtextArgb","mediaKey","mediaKeyTimestamp","fileSha256","fileEncSha256","directPath","currencyDeprecated","amount1000","receiverJid","status","transactionTimestamp","expiryTimestamp","futureproofed","currency","txnStatus","useNoviFiatFormat","pnJid","lidJid","oldPhoto","newPhoto","newPhotoId","senderTimestampMs","serverTimestampMs","xDeprecated","yDeprecated","x","y","editStanzaId","pollNameHash","boundaryTimestampMs","editTimestampMs","optionHash","enteredTimestampMs","serverTimestampMs","editTimestampMs","encPayload","encIv","senderTimestampMs","serverTimestampMs","unread","id","publicKey","privateKey","registrationId","preKeyId","signedPreKeyId","baseKey","identityKey","message","kyberPreKeyId","kyberCiphertext","recoveryCode","userId","encryptedSecretValuesJson","virtualDeviceBaseEpochId","activeEpochId","mailboxRootSalt","orfRotationToken","deviceEpochHmac","epochRootKeyFingerprint","encryptionVersionSignature","clientVersion","advSecret","sealedPayload","backupId","userId","companionIdentityPub","activeEpochId","serverDataId","companionDeviceBinding","publicKey","nonce","directPath","fileSha256","height","width","fileLength","bitrate","quality","id","pushname","filterResult","clientNotSupportedConfig","key","value","originalData","extractedText","text","groupingKey","senderTimestampMs","unread","emoji","weight","reportingTag","reportingTagTimestamp","currentEpochRootKey","currentEpochAnonId","currentEpochFbid","epochStorageAuthPrivateKey","deviceId","encryptedEpochKey","deviceEpochHmac","deviceId","epochStoragePublicKey","devicePublicKey","prevDeviceEpochHmac","epochStoragePublicKeySig","newEpochRootKey","newEpochAnonId","taskId","debug","tcpBbr","tcpKeepalive","revealKeyId","revealKey","scheduledTime","epochRootKey","epochAnonId","backupId","threadId","id","iteration","chainKey","signingKey","id","iteration","ciphertext","iteration","seed","iteration","seed","public","private","sessionVersion","localIdentityPublic","remoteIdentityPublic","rootKey","previousCounter","remoteRegistrationId","localRegistrationId","needsRefresh","aliceBaseKey","senderRatchetKey","senderRatchetKeyPrivate","index","key","index","cipherKey","macKey","iv","sequence","localBaseKey","localBaseKeyPrivate","localRatchetKey","localRatchetKeyPrivate","localIdentityKey","localIdentityKeyPrivate","preKeyId","signedPreKeyId","baseKey","kyberPreKeyId","kyberCiphertext","disclaimerText","hcaId","sessionTransparencyType","ratchetKey","counter","previousCounter","ciphertext","id","publicKey","privateKey","signature","timestamp","type","actionUrl","actionUrl","source","duration","actionFallbackUrl","authorName","songId","title","author","artistAttribution","isExplicit","duration","channelJid","channelMessageId","hasMultipleReshares","templateId","templateName","thumbnailUrl","campaignId","campaignExpirationTimestamp","url","fileSha256","fileEncSha256","mediaKey","mimetype","height","width","directPath","fileLength","weight","lastStickerSentTs","isLottie","imageHash","isAvatarSticker","padding","version","name","deviceId","isDeleted","category","version","updatedAtMs","lidJid","pnJid","deviceId","adId","name","msgId","broadcastJid","reservedQuota","scheduledTimestamp","createTimestamp","status","bbProStatus","customAudienceFbid","recipientCount","deliveredCount","readCount","repliedCount","quickReplyCount","audienceExpression","customAudienceFbid","fullName","firstName","lidJid","saveOnPrimaryAddressbook","pnJid","username","birthday","credentialId","country","type","key","value","chatJid","contactType","email","altPhoneNumbers","birthday","address","acquisitionSource","leadStage","lastOrder","createdAt","modifiedAt","peerJid","isIncoming","deleteMedia","messageTimestamp","secret","generation","type","agmId","labeled","modelMetaData","name","color","predefinedId","deleted","orderIndex","isActive","type","isImmutable","muteEndTimeMs","fullName","firstName","username","birthday","aiFeatureStatus","aiReplyMode","name","message","type","createdAt","lastSentAt","isDeleted","mediaId","status","country","gatewayName","credentialId","key","value","muted","muteEndTimestamp","autoMuted","muteEveryoneMentionEndTimestamp","type","chatJid","createdAt","deleted","unstructuredContent","fullName","firstName","paymentNotice","accepted","shortcut","message","count","deleted","startAtLogin","minimizeToTray","language","replaceTextWithEmoji","bannerNotificationDisplayMode","unreadCounterBadgeDisplayMode","isMessagesNotificationEnabled","isCallsNotificationEnabled","isReactionsNotificationEnabled","isStatusReactionsNotificationEnabled","isTextPreviewForNotificationEnabled","defaultNotificationToneId","groupDefaultNotificationToneId","appTheme","wallpaperId","isDoodleWallpaperEnabled","fontSize","isPhotosAutodownloadEnabled","isAudiosAutodownloadEnabled","isVideosAutodownloadEnabled","isDocumentsAutodownloadEnabled","disableLinkPreviews","notificationToneId","mediaUploadQuality","isSpellCheckEnabled","isEnterToSendEnabled","isGroupMessageNotificationEnabled","isGroupReactionsNotificationEnabled","isStatusNotificationEnabled","statusNotificationToneId","shouldPlaySoundForCallNotification","chatThemeId","colorSchemeId","stockWallpaperImageId","mediaAutoDownloadQuality","secret","ttlMs","shareToFb","shareToIg","listId","name","emoji","isSelected","url","fileEncSha256","mediaKey","mimetype","height","width","directPath","fileLength","isFavorite","deviceIdHint","isLottie","imageHash","isAvatarSticker","isDeactivated","isAutoRenewing","expirationDate","name","enabled","limit","expirationTime","id","tier","status","startTime","endTime","isPlatformChanged","source","creationTime","lastMessageTimestamp","lastSystemMessageTimestamp","id","rootSecret","epoch","status","snapshotMac","patchMac","deviceIndex","clientDebugData","keyId","mac","title","tapUrl","originalUrl","unconsentedUsersUrl","consentedUsersUrl","cardIndex","encoding","transformer","asBlob","asUnsignedInteger","userJid","receiptTimestamp","readTimestamp","playedTimestamp","details","signature","serverSignature","serial","issuer","verifiedName","vdId","vdPublicKey","vdEpochStoragePublicKey","vdEpochStoragePublicKeySig","ocmfRotationToken","deviceEpochHmac","filename","opacity","isGenAi","labelsDisplay","voipIndividualOutgoing","groupsV3","groupsV3Create","changeNumberV2","queryStatusV3Thumbnail","liveLocations","queryVname","voipIndividualIncoming","quickRepliesQuery","payments","stickerPackQuery","liveLocationsFinal","labelsEdit","mediaUpload","mediaUploadRichQuickReplies","vnameV2","videoPlaybackUrl","statusRanking","voipIndividualVideo","thirdPartyStickers","frequentlyForwardedSetting","groupsV4JoinPermission","recentStickers","catalog","starredStickers","voipGroupCall","templateMessage","templateMessageInteractivity","ephemeralMessages","e2ENotificationSync","recentStickersV2","recentStickersV3","userNotice","support","groupUiiCleanup","groupDogfoodingInternalOnly","settingsSync","archiveV2","ephemeralAllowGroupMembers","ephemeral24HDuration","mdForceUpgrade","disappearingMode","externalMdOptInAvailable","noDeleteMessageTimeLimit","messageTimestamp","status","participant","messageC2STimestamp","ignore","starred","broadcast","pushName","mediaCiphertextSha256","multicast","urlText","urlNumber","messageStubType","clearMedia","ephemeralStartTimestamp","ephemeralDuration","ephemeralOffToOn","ephemeralOutOfSync","bizPrivacyStatus","verifiedBizName","agentId","statusAlreadyViewed","messageSecret","originalSelfAuthorUserJidString","revokeMessageTimestamp","is1PBizBotMessage","isGroupHistoryMessage","botMessageInvokerJid","nonJidMentions","hsmTag","ephemeralExpirationTimestamp","timestamp","unreadChats","notifyMessageCount","encryptedPrevEpochAnonId","encryptedPrevEpochRootKey","prevEpochRootKeyFingerprint","commandType","offset","length","validationToken","matchedText","canonicalUrl","description","title","groupJid","inviteCode","inviteExpiration","groupName","jpegThumbnail","accuracyInMeters","speedInMps","degreesClockwiseFromMagneticNorth","sequenceNumber","timeOffset","degreesLatitude","degreesLongitude","name","x","y","encKey","name","encPayload","encIv","text","groupingKey","senderTimestampMs","reactionMetadataDataclassData","style","textArgb","backgroundArgb","font","mailboxRootKey","error","mekId","rosterHash","recipientEncSk","version","encryptedMek","ephemeralEncryptionPk","signingPk","signature","recipientEpochHead","toMailboxSk","fromPk","mekId","senderEpochHead","rosterHash","ciphertext","toEpochHead","mekEncryptionVersion","epochRootKey","epochAnonId","threadId","encryptionVersion","ciphertext","plaintextPayload","error","encryptedMmk","exportRootKey","mailboxHeadHash","exportRootKey","epochNumber","mailboxAuthPublicKey","mailboxAuthPrivateKey","exportRootKey","epochNumber","mailboxEncryptionPublicKey","mailboxEncryptionPrivateKey","exportRootKey","epochNumber","mailboxSigningPublicKey","mailboxSigningPrivateKey","epochRootKey","epochAnonId","threadId","messageKey","error","encSk","encPk","authSk","authPk","deviceId","name","sigPk","authPk","encPk","signature","publicKey","epochAuthPublicKey","epochAuthPublicKeySig","epochStoragePublicKey","epochStoragePublicKeySig","encryptionVersionSignature","clientVersion","ocmfClientState","epochStoragePrivateKey","senderEpochHead","toMailboxPk","sk","pk","ciphertext","version","sk","pk","ephemeralEncryptionPk","signingPk","signature","version","epochRootKey","mailboxRootKey","orfClientState","epochAnonId","epochId","threadId","waCanonicalUserFbid","timestampMs","backupId","plaintextPayload","stanzaId","encryptedProtobuf","orfThreadId","valueSecretRef","offlineThreadingId","timestampMs","error","encryptedDevicePrivateKey","encryptedObliviousValidationTokenBlob","encryptedEpochStoragePrivateKey","encryptedOcmfClientState","encryptedOrfClientStateV2","encryptedMailboxRootKeyBlob","encryptedEpochAnonId","encryptedEpochRootKey","epochFbid","epochAnonId","epochData","wrappedRootKeyForSelf","epochSignature","epochRootKeyFingerprint","epochRootKey","epochNumber","userFbid","mailboxSigningPk","mailboxEncryptionPk","mailboxAuthPk","previousEpochHead","selfSignature","prevSignature","targetType","targetUsername","targetId","targetExpiringAtSec","xmaLayoutType","titleText","subtitleText","maxTitleNumOfLines","maxSubtitleNumOfLines","headerTitle","overlayIconGlyph","overlayTitle","overlayDescription","sentWithMessageId","messageText","headerSubtitle","xmaDataclass","contentRef","xmaDataclassType","signedXmaDataclassValidation","featureSharedSessionId","buttonType","title","actionUrl","nativeUrl","ctaType","actionContentBlob","encryptedMek","recipientsHash","recipientEncSk","mekEncryptionVersion","authPk","epochHead","authSk","authPk","authSk","authPk","authSk","authPk","recipientsHash","version","key","mekId","mailboxHeadHash","userFbid","epochNumber","exportRootKey","previousExportRootKey","previousEpochNumber","previousEpochHead","userFbid","epochNumber","exportRootKey","valid","errorMessage","key","mekId","rosterHash","mentionType","mentionedJid","offset","length","proof","root","leafIndex","totalLeaves","epochHead","deviceRosterHash","sequenceNumber","sigPk","encPk","authPk","preferredMessageEncryptionVersion","preferredMekEncryptionVersion","transportSigningPk","mek","encryptedMessageCiphertext","encryptedMessageSignature","transportSigningSk","mek","plaintext","ciphertext","signature","version","mekId","timestamp","messageId","threadId","userFbid","epochNumber","exportRootKey","previousExportRootKey","previousEpochNumber","previousEpochHead","userFbid","epochNumber","exportRootKey","actThreadId","selfFbid","valid","errorMessage","encryptedMmk","recipDeviceHash","encryptedMmk","recipMailboxHeadHash","orfThreadId","error","currentEpochRootKey","currentEpochAnonId","currentEpochFbid","epochStoragePrivateKey","deviceId","encryptedEpochKey","deviceEpochHmac","deviceId","epochStoragePublicKey","devicePublicKey","newEpochRootKey","newEpochAnonId","newEpochFbid","epochAnonId","epochRootKeyFingerprint","error","payload","version","vdId","vdPublicKey","vdEpochStoragePublicKey","vdEpochStoragePublicKeySig","ocmfRotationToken","deviceEpochHmac","minVersion","maxVersion","notReportableMinVersion","never"];
+const partialScalarKeys: readonly string[] = ["enabled","trigger","settingTimestamp","initiatedByMe","rawId","timestamp","keyIndex","accountType","deviceType","rawId","timestamp","currentIndex","details","accountSignatureKey","accountSignature","deviceSignature","details","hmac","accountType","details","accountSignature","accountSignatureKey","type","title","promptText","sessionId","imageWdsIdentifier","imageTintColor","imageBackgroundColor","cardTypeId","collectionId","expectedMediaCount","hasGlobalCaption","collectionId","uploadOrderIndex","createdWithGenAi","editedWithGenAi","highlightType","codeContent","title","profileIconUrl","thumbnailUrl","videoUrl","type","version","url","loopCount","imagePreviewUrl","imageHighResUrl","sourceUrl","imageText","alignment","tapLinkUrl","latexExpression","url","width","height","fontHeight","imageTopPadding","imageLeadingPadding","imageBottomPadding","imageTrailingPadding","centerLatitude","centerLongitude","latitudeDelta","longitudeDelta","annotationNumber","latitude","longitude","title","body","type","sourceChatJid","lid","username","countryCode","isUsernameDeleted","pnLearnState","accesstoken","fbid","nonce","encryptedPassword","url","buttonTitle","devicePublicKey","epochAuthPublicKey","epochAuthPublicKeySig","epochStoragePublicKey","epochStoragePublicKeySig","epochStoragePrivateKey","orfClientState","epochId","epochAnonId","encryptedEpochKey","senderAuthPubKey","nextEpochId","downloadImages","downloadAudio","downloadVideo","downloadDocuments","fbid","password","encryptedPrevEpochAnonId","encryptedPrevEpochRootKey","prevEpochRootKeyFingerprint","whatsappBizAcctFbid","whatsappAcctNumber","issueTime","hostStorage","accountType","whatsappAcctEmail","signed","revoked","hostStorage","actualActors","privacyModeTs","featureControls","ageCollectionEligible","shouldTriggerAgeCollectionOnClient","ageCollectionType","token","clientPublicKey","commandName","commandDescription","commandPrompt","kind","text","kindNegative","kindPositive","kindReport","selectedRequestId","surveyId","simonSessionFbid","responseOtid","responseTimestampMsString","isSelectedResponsePrimary","messageIdToEdit","tessaEvent","tessaSessionFbid","simonSessionFbid","surveyId","primaryResponseId","testArmName","timestampMsString","isSurveyExpired","clickDwellTimeMsString","responseDwellTimeMsString","selectedResponseId","imagineType","shortPrompt","acAuthTokens","acErrorCode","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","mimetype","orientationType","fact","factId","type","proactiveMessageCampaignId","botEntryPointOrigin","forwardScore","conversationStarterPromptId","botResponseId","destinationId","destinationEntryPoint","threadOrigin","modelType","premiumModelStatus","modelNameOverride","provider","pluginType","thumbnailCdnUrl","profilePhotoCdnUrl","searchProviderUrl","referenceIndex","expectedLinksCount","searchQuery","deprecatedField","parentPluginType","faviconCdnUrl","statusTitle","statusBody","status","isReasoning","isEnhancedSearch","title","provider","sourceUrl","favIconUrl","sourceTitle","provider","sourceUrl","sectionTitle","sectionBody","promotionType","buttonTitle","prompt","promptId","featureType","remainingQuota","expirationTimestamp","action","name","nextTriggerTimestamp","frequency","bloksVersioningId","pixelDensity","toolCallId","resolutionDataSerialized","sessionId","sessionSource","version","useCase","signature","useCase","ski","provider","thumbnailCdnUrl","sourceProviderUrl","sourceQuery","faviconCdnUrl","citationNumber","sourceTitle","primaryResponseId","surveyCtaHasRendered","callResult","isDndMode","silenceReason","duration","startTime","isIncoming","isVideo","isCallLink","callLinkToken","scheduledCallId","callId","callCreatorJid","groupJid","userJid","callResult","details","signature","serial","issuerSerial","key","notBefore","notAfter","text","omittedUrl","conversionSource","conversionData","sourceUrl","sourceId","sourceType","title","description","thumbnail","thumbnailUrl","mediaType","mediaUrl","isSuspiciousLink","context","sourceUrl","icebreaker","phone","title","subtitle","cmsId","imageUrl","isChatDbLidMigrated","isSyncdPureLidSession","isSyncdSnapshotRecoveryEnabled","isHsThumbnailSyncEnabled","subscriptionSyncPayload","isBotJidDbMigrated","companionAddPeerPayload","isCompanionRegistrationFgsEnabled","dnsMethod","appCached","eRegid","eKeytype","eIdent","eSkeyId","eSkeyVal","eSkeySig","buildHash","deviceProps","staticUnbound","onlineSigned","accountId","token","enableReadReceipts","mcc","mnc","osVersion","manufacturer","device","osBuildNumber","phoneId","releaseChannel","localeLanguageIso6391","localeCountryIso31661Alpha2","deviceBoard","deviceExpId","deviceType","deviceModelType","distributionChannel","primary","secondary","tertiary","quaternary","quinary","refToken","version","webSubPlatform","browser","browserVersion","usesParticipantInKey","supportsStarredMessages","supportsDocumentMessages","supportsUrlMessages","supportsMediaRetry","supportsE2EImage","supportsE2EVideo","supportsE2EAudio","supportsE2EDocument","documentTypes","features","dirtyVersion","operation","publicKey","deviceType","ref","orfClientState","backupId","advertiserName","mediaType","jpegThumbnail","caption","entryPoint","signedPayload","pillType","actionUrl","businessName","businessCategory","businessIsOpen","businessIsOpenSnapshotMs","showMmDisclosure","encryptedSignalTokenConsented","key","stringData","intData","floatData","title","body","mediaType","thumbnailUrl","mediaUrl","thumbnail","sourceType","sourceId","sourceUrl","containsAutoReply","renderLargerThumbnail","showAdAttribution","ctwaClid","ref","clickToWhatsappCall","adContextPreviewDismissed","sourceApp","automatedGreetingMessageShown","greetingMessageBody","ctaPayload","disableNudge","originalImageUrl","automatedGreetingMessageCtaType","wtwaAdFormat","adType","wtwaWebsiteUrl","adPreviewUrl","containsCtwaFlowsAutoReply","agmThumbnailStrategy","agmTitleStrategy","agmSubtitleStrategy","agmHeaderInteractionStrategy","containsCtwaFlowsAutoLabel","productId","containsCtwaPromo","ctwaPromoResponseId","ctwaPromoOfferId","ctwaPromoAdEntryId","ctwaPromoResponseExpiresAtSeconds","ctwaPromoSchemaVersion","ctwaPromoAdgroupId","cannotBeReactedTo","cannotBeRanked","canRequestFeedback","canBeReshared","canReceiveMultiReact","newsletterJid","serverMessageId","newsletterName","contentType","accessibilityText","profileName","audienceType","listName","listEmoji","orgId","utmSource","utmCampaign","newJid","oldJid","lastMsgTimestamp","unreadCount","readOnly","endOfHistoryTransfer","ephemeralExpiration","ephemeralSettingTimestamp","endOfHistoryTransferType","conversationTimestamp","name","pHash","notSpam","archived","unreadMentionCount","markedAsUnread","tcToken","tcTokenTimestamp","contactPrimaryIdentityKey","pinned","muteEndTime","mediaVisibility","tcTokenSenderTimestamp","suspended","terminated","createdAt","createdBy","description","support","isParentGroup","parentGroupId","isDefaultSubgroup","displayName","pnJid","shareOwnPn","pnhDuplicateLidThread","lidJid","username","lidOriginType","commentsCount","locked","systemMessageToInsert","capiCreatedGroup","accountLid","limitSharing","limitSharingSettingTimestamp","limitSharingTrigger","limitSharingInitiatedByMe","maibaAiThreadEnabled","isMarketingMessageThread","isSenderNewAccount","afterReadDuration","isSenderSuspicious","appealStatus","appealUpdateTime","authAgentParentCompanyName","authAgentObaPhoneNumber","isWorkGroup","nonE2EeType","contactAccountEncryptionAttestationType","recoveryCode","userId","epochRootKey","epochAnonId","threadId","encryptionVersion","ciphertext","epochRootKey","epochAnonId","threadId","recoveryCode","userId","chatDbMigrationTimestamp","supportVersion","importListEnabled","companionSupportEnabled","campaignSyncEnabled","insightsSyncEnabled","recipientLimit","proCompanionSupportEnabled","effectiveMigrated","countdownEndsAt","rolledBack","generation","signature","senderKeyHash","senderTimestamp","senderAccountType","receiverAccountType","recipientKeyHash","recipientTimestamp","publicKey","epochAuthPublicKey","epochAuthPublicKeySig","epochStoragePublicKey","epochStoragePublicKeySig","encryptionVersionSignature","clientVersion","ocmfClientState","epochStoragePrivateKey","epochAuthPrivateKey","deviceEpochHmac","platformType","requireFullSync","primary","secondary","tertiary","quaternary","quinary","fullSyncDaysLimit","fullSyncSizeMbLimit","storageQuotaMb","inlineInitialPayloadInE2EeMsg","recentSyncDaysLimit","supportCallLogHistory","supportBotUserAgentChatHistory","supportCagReactionsAndPolls","supportBizHostedMsg","supportRecentSyncChunkMessageCountTuning","supportHostedGroupMsg","supportFbidBotChatHistory","supportAddOnHistorySyncMigration","supportMessageAssociation","supportGroupHistory","onDemandReady","supportGuestChat","completeOnDemandReady","thumbnailSyncDaysLimit","initialSyncMaxMessagesPerChat","supportManusHistory","supportHatchHistory","supportInlineContacts","supportNewsletter","supportUniversalReachChat","supportOmittedConversationMetadata","musicContentMediaId","songId","author","title","artworkDirectPath","artworkSha256","artworkEncSha256","artistAttribution","countryBlocklist","isExplicit","artworkMediaKey","musicSongStartTimeInMs","derivedContentStartTimeInMs","overlapDurationInMs","epochRootKey","mailboxRootKey","orfClientState","epochAnonId","epochId","threadId","waCanonicalUserFbid","timestampMs","backupId","plaintextPayload","stanzaId","encryptedProtobuf","orfThreadId","valueSecretRef","offlineThreadingId","timestampMs","encryptedPayload","iv","encryptedDevicePrivateKey","encryptedObliviousValidationTokenBlob","encryptedEpochStoragePrivateKey","encryptedOcmfClientState","encryptedMailboxRootKeyBlob","encryptedEpochAnonId","encryptedEpochRootKey","duration","timestamp","epochAnonId","epochRootKeyFingerprint","epochRootKey","serverEpochId","epochAnonId","serverEpochId","epochAnonId","epochRootKey","isUpdated","selfAccessStatus","selfRsvpStatus","selfAdditionalGuestCount","selfInviteeLastUpdatedTsUsec","code","text","mediaKey","directPath","handle","fileSizeBytes","fileSha256","fileEncSha256","minVersion","maxVersion","notReportableMinVersion","isMessage","publicKey","pnIdentifier","lidIdentifier","usernameIdentifier","hostedState","hashedPublicKey","encryptedEntropy","authPublicKey","botName","botJid","creatorName","showIndividualNotificationsPreview","showGroupNotificationsPreview","disappearingModeDuration","disappearingModeTimestamp","fontSize","securityNotifications","autoUnarchiveChats","videoQualityMode","photoQualityMode","memberTagPrompt","schemaVersion","prompt","memberTag","groupJid","groupSubject","userJid","rank","keyId","rootKey","isCurrent","groupRootKey","keyId","expiryTimestampMs","createdTimestampMs","static","payload","extendedCiphertext","paddedBytes","simulateXxkemFs","ephemeral","static","payload","useExtended","extendedCiphertext","paddedBytes","sendServerHelloPaddedBytes","simulateXxkemFs","pqMode","extendedEphemeral","ephemeral","static","payload","extendedStatic","paddingBytes","extendedCiphertext","data","timestampMs","requestId","chunkOrder","progress","threadIdUserSecret","threadDsTimeframeOffset","companionMetaNonce","shareableChatIdentifierEncryptionKey","displayText","phoneNumber","displayText","id","displayText","url","consentedUsersUrl","webviewPresentation","publicKey","privateKey","verified","actionSeq","tessaSessionId","simonSessionId","simonSurveyId","tessaRootId","requestId","tessaEvent","invitationHeaderText","invitationBodyText","invitationCtaText","invitationCtaUrl","surveyTitle","surveyContinueButtonText","surveySubmitButtonText","privacyStatementFull","feedbackToastText","startQuestionIndex","stringValue","numericValue","textTranslated","text","url","questionText","questionId","pnJid","lidJid","fullName","firstName","username","keepType","serverTimestamp","deviceJid","clientTimestampMs","serverTimestampMs","id","baseKey","ratchetKey","identityKey","baseKeySignature","pn","assignedLid","latestLid","sharingLimited","trigger","limitSharingSettingTimestamp","initiatedByMe","lg","lc","verifiedName","degreesLatitude","degreesLongitude","name","mediaKeyDomain","e2EeMediaKey","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","serverMediaType","uploadToken","validatedTimestamp","sidecar","objectId","fbid","handle","filename","size","lastDownloadAttemptTimestamp","fileSha256","fileEncSha256","directPath","mediaKey","mediaKeyTimestamp","objectId","expressPathUrl","fileEncSha256","fileLength","stanzaId","directPath","result","messageSecret","label","labelTimestamp","showAdminBadge","requestId","keyId","keyFingerprint","expectedImageCount","expectedVideoCount","rawId","currentIndex","url","mimetype","fileSha256","fileLength","seconds","ptt","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","streamingSidecar","waveform","backgroundArgb","viewOnce","accessibilityLabel","sessionId","mediaType","masterKey","caption","botJid","historyShareCutoffTimestamp","contentText","footerText","headerType","text","name","paramsJson","type","selectedDisplayText","callKey","conversionSource","conversionData","conversionDelaySeconds","ctwaSignals","ctwaPayload","nativeFlowCallButtonPayload","deeplinkPayload","callEntryPoint","callReason","isVideo","callOutcome","durationSecs","callType","jid","callOutcome","displayName","id","animatedWallpaperId","dimLevel","directPath","mediaKey","fileEncSha256","fileSha256","dimLevel","backgroundLightArgb","backgroundDarkArgb","isDoodleEnabled","doodleLightArgb","doodleDarkArgb","stockImageId","dimLevel","settingTimestampMs","clearTheme","colorSchemeId","status","senderNotificationTimestampMs","consumerLid","consumerPhoneNumber","handoffNotificationText","extraJson","providerId","product","encPayload","encIv","conditionalRevealMessageType","revealKeyId","displayName","vcard","url","mimetype","title","fileSha256","fileLength","pageCount","mediaKey","fileName","fileEncSha256","directPath","mediaKeyTimestamp","contactVcard","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","jpegThumbnail","thumbnailHeight","thumbnailWidth","caption","accessibilityLabel","qrUrl","encPayload","encIv","encPayload","encIv","encPayload","encIv","eventId","eventTitle","jpegThumbnail","startTime","caption","isCanceled","endTime","callLink","coverImageHandle","locationName","lastUpdatedTsUsec","status","isCanceled","name","description","joinLink","startTime","endTime","extraGuestsAllowed","isScheduleCall","hasReminder","reminderOffsetSec","response","timestampMs","extraGuestCount","text","matchedText","description","title","textArgb","backgroundArgb","font","previewType","jpegThumbnail","doNotPlayInline","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","mediaKey","mediaKeyTimestamp","thumbnailHeight","thumbnailWidth","inviteLinkGroupType","inviteLinkParentGroupSubjectV2","inviteLinkParentGroupThumbnailV2","inviteLinkGroupTypeV2","viewOnce","videoHeight","videoWidth","historyFromTimestamp","historyDurationDays","requestId","businessProduct","opaqueClientData","groupJid","inviteCode","inviteExpiration","groupName","jpegThumbnail","caption","namespace","elementName","fallbackLg","fallbackLc","deterministicLg","deterministicLc","currencyCode","amount1000","dayOfWeek","year","month","dayOfMonth","hour","minute","calendar","stanzaId","messageSecretProof","fileSha256","fileLength","mediaKey","fileEncSha256","directPath","syncType","chunkOrder","originalMessageId","progress","oldestMsgInChunkTimestampSec","initialHistBootstrapInlinePayload","peerDataRequestSessionId","uuid","data","type","fallback","messageVersion","carouselCardType","bizJid","id","messageVersion","text","hasMediaAttachment","title","subtitle","hasMediaAttachment","messageParamsJson","messageVersion","name","buttonParamsJson","id","surface","messageVersion","text","format","name","paramsJson","version","note","token","attachmentType","attachmentMimetype","attachmentMediaKey","attachmentMediaKeyTimestamp","attachmentFileSha256","attachmentFileEncSha256","attachmentDirectPath","attachmentJpegThumbnail","keepType","timestampMs","fbExperimentId","linkMediaDuration","socialMediaPostType","linkInlineVideoMuted","videoContentUrl","videoContentCaption","videoId","title","description","buttonText","listType","productId","jpegThumbnail","title","description","rowId","title","listType","degreesLatitude","degreesLongitude","accuracyInMeters","speedInMps","degreesClockwiseFromMagneticNorth","caption","sequenceNumber","timeOffset","jpegThumbnail","degreesLatitude","degreesLongitude","name","address","url","isLive","accuracyInMeters","speedInMps","degreesClockwiseFromMagneticNorth","comment","jpegThumbnail","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","mediaKey","mediaKeyTimestamp","thumbnailHeight","thumbnailWidth","userJidString","verified","verifiedIdentityKey","actionSeq","mimetype","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","oldestMessageTimestampInWindow","messageCount","oldestMessageTimestampInBundle","includesChatTheme","songUri","artworkUri","style","startTimeInMs","endTimeInMs","text","startIndex","endIndex","startOffsetMs","endOffsetMs","newsletterJid","newsletterName","jpegThumbnail","caption","inviteExpiration","newsletterJid","newsletterName","jpegThumbnail","caption","orderId","thumbnail","itemCount","status","surface","message","orderTitle","sellerJid","token","totalAmount1000","totalCurrencyCode","payeeName","payerName","transactionTimestampMs","transactionId","status","type","platform","messageParamsJson","serviceType","expiryTimestamp","incentiveEligible","referralId","inviteType","reminderId","instanceId","description","frequency","status","payeeVpa","payeeJid","payerJid","type","flowId","stanzaId","galaxyFlowDownloadRequestId","agmId","syncType","chunkOrder","chunkNotificationId","regenerateChunk","chatJid","oldestMsgId","oldestMsgFromMe","onDemandMsgCount","oldestMsgTimestampMs","accountLid","supportInlineResponse","mode","conversationCount","messagesPerConversation","url","includeHqThumbnail","collectionName","timestamp","peerDataOperationRequestType","stanzaId","campaignId","timestampMs","contactJid","state","nonce","waFbid","forceRefresh","collectionVersion","primaryDurationMs","uniqueContactCount","flowId","galaxyFlowDownloadRequestId","fileName","mimetype","fileSha256","mediaKey","fileEncSha256","directPath","mediaKeyTimestamp","fileLength","syncType","chunkOrder","requestId","responseCode","canRecover","url","title","description","thumbData","matchText","previewType","directPath","thumbHash","encThumbHash","mediaKey","mediaKeyTimestampMs","thumbWidth","thumbHeight","isBusinessVerified","providerName","amount","offset","currency","collectionSnapshot","isCompressed","nonce","waEntFbid","type","senderTimestampMs","encKey","name","pollContentType","pollType","endTime","hideParticipantName","allowAddOption","optionName","optionHash","encPayload","encIv","optionName","optionVoteCount","pollNameHash","lastEditStanzaId","body","footer","title","description","productId","title","description","currencyCode","priceAmount1000","retailerId","url","productImageCount","firstImageId","salePriceAmount1000","signedUrl","type","ephemeralExpiration","ephemeralSettingTimestamp","text","groupingKey","senderTimestampMs","updateType","senderTimestampMs","currencyCodeIso4217","amount1000","requestFrom","expiryTimestamp","localChatState","welcomeTrigger","scheduledTimestampMs","callType","title","encPayload","encIv","secretEncType","remoteKeyId","groupId","axolotlSenderKeyDistributionMessage","epoch","kind","keyData","description","requesterJid","splitId","participantJid","type","text","thumbnail","stickerKey","type","url","fileSha256","fileEncSha256","mediaKey","mimetype","height","width","directPath","fileLength","mediaKeyTimestamp","firstFrameLength","firstFrameSidecar","isAnimated","pngThumbnail","stickerSentTs","isAvatar","isAiSticker","isLottie","accessibilityLabel","premium","emojis","stickerPackId","name","publisher","fileLength","fileSha256","fileEncSha256","mediaKey","directPath","caption","packDescription","mediaKeyTimestamp","trayIconFileName","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","thumbnailHeight","thumbnailWidth","imageDataHash","stickerPackSize","stickerPackOrigin","fileName","isAnimated","accessibilityLabel","isLottie","mimetype","premium","rmrSource","requestTimestamp","selectedId","selectedDisplayText","selectedIndex","selectedCarouselCardIndex","hydratedContentText","hydratedFooterText","templateId","maskLinkedDevices","username","caption","thumbnailImageUrl","profilePictureUrl","url","mimetype","fileSha256","fileLength","seconds","mediaKey","caption","gifPlayback","height","width","fileEncSha256","directPath","mediaKeyTimestamp","jpegThumbnail","streamingSidecar","gifAttribution","viewOnce","thumbnailDirectPath","thumbnailSha256","thumbnailEncSha256","staticUrl","externalShareFullVideoDurationInSeconds","motionPhotoPresentationOffsetMs","metadataUrl","videoSourceType","dashManifestUrl","smartThumbnailTs","payloadSchemaVersion","requestId","scopeHint","senderTimestampMs","serverTimestampMs","status","messageAddOnDurationInSecs","messageAddOnExpiryType","deviceListMetadataVersion","messageSecret","paddingBytes","messageAddOnDurationInSecs","botMessageSecret","reportingTokenVersion","messageAddOnExpiryType","capiCreatedGroup","supportPayload","weblinkRenderConfig","teeBotMetadata","associatedPrimaryIdentityKey","teeContextAnchorMessageId","remoteJid","fromMe","id","participant","version","encIv","encPayload","value","offset","currencyCode","body","caption","lng","isLive","lat","paymentAmount1000","paymentNoteMsgBody","matchedText","title","description","futureproofBuffer","clientUrl","loc","pollName","pollSelectableOptionsCount","messageSecret","originalSelfAuthor","senderTimestampMs","pollUpdateParentKey","isSentCagPollCreation","pollContentType","pollType","correctOptionIndex","encReactionTargetMessageKey","encReactionEncPayload","encReactionEncIv","botMessageSecret","targetMessageKey","encPayload","encIv","eventName","isEventCanceled","eventDescription","eventJoinLink","eventStartTime","eventEndTime","eventIsScheduledCall","eventExtraGuestsAllowed","plainProtobufBytes","quarantineExtractedText","pollEndTime","pollHideVoterNames","pollAllowAddOption","sharableEventInviteId","sharableEventInviteTitle","sharableEventInviteStartTime","sharableEventInviteEndTime","sharableEventInviteCaption","sharableEventInviteIsCanceled","sharableEventInviteJpegThumbnail","sharableEventInviteCallLink","mediaPngThumbnail","qrUrl","pollAddedOptionName","sharableEventInviteStatus","sharableEventInviteLocationName","sharableEventInviteCoverImageHandle","sharableEventInviteLastUpdatedTsUsec","degreesLatitude","degreesLongitude","name","address","url","jpegThumbnail","musicContentMediaId","songId","author","title","songUri","artworkUri","style","songStartTimeMs","clipDurationMs","isExplicit","countryBlocklist","artistAttribution","artworkDirectPath","artworkSha256","artworkEncSha256","artworkMediaKey","consumptionCheckedAtS","isAvailableForConsumption","startTimeMs","endTimeMs","text","startIndex","endIndex","startOffsetMs","endOffsetMs","name","hash","addOptionMsgKey","localId","addOptionMsgT","details","signature","serial","issuer","expires","subject","key","messageTimestamp","participant","messageVibrate","messagePopup","messageLight","lowPriorityNotifications","reactionsMuted","callVibrate","snapshotId","snapshotTimestampMs","batchIndex","batchCount","complete","backupId","sealedThreadId","threadId","sealEpochAnonId","orfClientState","threadId","companionPublicKey","companionIdentityKey","advSecret","userJid","leaveReason","leaveTs","currentLthash","newLthash","patchVersion","collectionName","firstFourBytesFromAHashOfSnapshotMacKey","newLthashSubtract","numberAdd","numberRemove","numberOverride","senderPlatform","isSenderPrimary","id","fileLength","width","height","mimetype","placeholderArgb","textArgb","subtextArgb","mediaKey","mediaKeyTimestamp","fileSha256","fileEncSha256","directPath","currencyDeprecated","amount1000","receiverJid","status","transactionTimestamp","expiryTimestamp","futureproofed","currency","txnStatus","useNoviFiatFormat","pnJid","lidJid","oldPhoto","newPhoto","newPhotoId","senderTimestampMs","serverTimestampMs","xDeprecated","yDeprecated","x","y","editStanzaId","pollNameHash","boundaryTimestampMs","editTimestampMs","optionHash","enteredTimestampMs","serverTimestampMs","editTimestampMs","encPayload","encIv","senderTimestampMs","serverTimestampMs","unread","id","publicKey","privateKey","registrationId","preKeyId","signedPreKeyId","baseKey","identityKey","message","kyberPreKeyId","kyberCiphertext","recoveryCode","userId","encryptedSecretValuesJson","virtualDeviceBaseEpochId","activeEpochId","mailboxRootSalt","orfRotationToken","deviceEpochHmac","epochRootKeyFingerprint","encryptionVersionSignature","clientVersion","advSecret","sealedPayload","backupId","userId","companionIdentityPub","activeEpochId","serverDataId","companionDeviceBinding","publicKey","nonce","directPath","fileSha256","height","width","fileLength","bitrate","quality","id","pushname","filterResult","clientNotSupportedConfig","key","value","originalData","extractedText","text","groupingKey","senderTimestampMs","unread","emoji","weight","reportingTag","reportingTagTimestamp","currentEpochRootKey","currentEpochAnonId","currentEpochFbid","epochStorageAuthPrivateKey","deviceId","encryptedEpochKey","deviceEpochHmac","deviceId","epochStoragePublicKey","devicePublicKey","prevDeviceEpochHmac","epochStoragePublicKeySig","newEpochRootKey","newEpochAnonId","taskId","debug","tcpBbr","tcpKeepalive","revealKeyId","revealKey","scheduledTime","epochRootKey","epochAnonId","backupId","threadId","id","iteration","chainKey","signingKey","id","iteration","ciphertext","iteration","seed","iteration","seed","public","private","sessionVersion","localIdentityPublic","remoteIdentityPublic","rootKey","previousCounter","remoteRegistrationId","localRegistrationId","needsRefresh","aliceBaseKey","senderRatchetKey","senderRatchetKeyPrivate","index","key","index","cipherKey","macKey","iv","sequence","localBaseKey","localBaseKeyPrivate","localRatchetKey","localRatchetKeyPrivate","localIdentityKey","localIdentityKeyPrivate","preKeyId","signedPreKeyId","baseKey","kyberPreKeyId","kyberCiphertext","disclaimerText","hcaId","sessionTransparencyType","ratchetKey","counter","previousCounter","ciphertext","id","publicKey","privateKey","signature","timestamp","type","actionUrl","actionUrl","source","duration","actionFallbackUrl","authorName","songId","title","author","artistAttribution","isExplicit","duration","channelJid","channelMessageId","hasMultipleReshares","templateId","templateName","thumbnailUrl","campaignId","campaignExpirationTimestamp","url","fileSha256","fileEncSha256","mediaKey","mimetype","height","width","directPath","fileLength","weight","lastStickerSentTs","isLottie","imageHash","isAvatarSticker","padding","version","name","deviceId","isDeleted","category","version","updatedAtMs","lidJid","pnJid","deviceId","adId","name","msgId","broadcastJid","reservedQuota","scheduledTimestamp","createTimestamp","status","bbProStatus","customAudienceFbid","recipientCount","deliveredCount","readCount","repliedCount","quickReplyCount","audienceExpression","customAudienceFbid","fullName","firstName","lidJid","saveOnPrimaryAddressbook","pnJid","username","birthday","credentialId","country","type","key","value","chatJid","contactType","email","altPhoneNumbers","birthday","address","acquisitionSource","leadStage","lastOrder","createdAt","modifiedAt","peerJid","isIncoming","deleteMedia","messageTimestamp","secret","generation","type","agmId","labeled","modelMetaData","name","color","predefinedId","deleted","orderIndex","isActive","type","isImmutable","muteEndTimeMs","fullName","firstName","username","birthday","aiFeatureStatus","aiReplyMode","name","message","type","createdAt","lastSentAt","isDeleted","mediaId","status","country","gatewayName","credentialId","key","value","muted","muteEndTimestamp","autoMuted","muteEveryoneMentionEndTimestamp","type","chatJid","createdAt","deleted","unstructuredContent","fullName","firstName","paymentNotice","accepted","shortcut","message","count","deleted","startAtLogin","minimizeToTray","language","replaceTextWithEmoji","bannerNotificationDisplayMode","unreadCounterBadgeDisplayMode","isMessagesNotificationEnabled","isCallsNotificationEnabled","isReactionsNotificationEnabled","isStatusReactionsNotificationEnabled","isTextPreviewForNotificationEnabled","defaultNotificationToneId","groupDefaultNotificationToneId","appTheme","wallpaperId","isDoodleWallpaperEnabled","fontSize","isPhotosAutodownloadEnabled","isAudiosAutodownloadEnabled","isVideosAutodownloadEnabled","isDocumentsAutodownloadEnabled","disableLinkPreviews","notificationToneId","mediaUploadQuality","isSpellCheckEnabled","isEnterToSendEnabled","isGroupMessageNotificationEnabled","isGroupReactionsNotificationEnabled","isStatusNotificationEnabled","statusNotificationToneId","shouldPlaySoundForCallNotification","chatThemeId","colorSchemeId","stockWallpaperImageId","mediaAutoDownloadQuality","secret","ttlMs","shareToFb","shareToIg","listId","name","emoji","isSelected","url","fileEncSha256","mediaKey","mimetype","height","width","directPath","fileLength","isFavorite","deviceIdHint","isLottie","imageHash","isAvatarSticker","isDeactivated","isAutoRenewing","expirationDate","name","enabled","limit","expirationTime","id","tier","status","startTime","endTime","isPlatformChanged","source","creationTime","lastMessageTimestamp","lastSystemMessageTimestamp","id","rootSecret","epoch","status","snapshotMac","patchMac","deviceIndex","clientDebugData","keyId","mac","title","tapUrl","originalUrl","unconsentedUsersUrl","consentedUsersUrl","cardIndex","encoding","transformer","asBlob","asUnsignedInteger","userJid","receiptTimestamp","readTimestamp","playedTimestamp","details","signature","serverSignature","serial","issuer","verifiedName","vdId","vdPublicKey","vdEpochStoragePublicKey","vdEpochStoragePublicKeySig","ocmfRotationToken","deviceEpochHmac","filename","opacity","isGenAi","labelsDisplay","voipIndividualOutgoing","groupsV3","groupsV3Create","changeNumberV2","queryStatusV3Thumbnail","liveLocations","queryVname","voipIndividualIncoming","quickRepliesQuery","payments","stickerPackQuery","liveLocationsFinal","labelsEdit","mediaUpload","mediaUploadRichQuickReplies","vnameV2","videoPlaybackUrl","statusRanking","voipIndividualVideo","thirdPartyStickers","frequentlyForwardedSetting","groupsV4JoinPermission","recentStickers","catalog","starredStickers","voipGroupCall","templateMessage","templateMessageInteractivity","ephemeralMessages","e2ENotificationSync","recentStickersV2","recentStickersV3","userNotice","support","groupUiiCleanup","groupDogfoodingInternalOnly","settingsSync","archiveV2","ephemeralAllowGroupMembers","ephemeral24HDuration","mdForceUpgrade","disappearingMode","externalMdOptInAvailable","noDeleteMessageTimeLimit","messageTimestamp","status","participant","messageC2STimestamp","ignore","starred","broadcast","pushName","mediaCiphertextSha256","multicast","urlText","urlNumber","messageStubType","clearMedia","ephemeralStartTimestamp","ephemeralDuration","ephemeralOffToOn","ephemeralOutOfSync","bizPrivacyStatus","verifiedBizName","agentId","statusAlreadyViewed","messageSecret","originalSelfAuthorUserJidString","revokeMessageTimestamp","is1PBizBotMessage","isGroupHistoryMessage","botMessageInvokerJid","nonJidMentions","hsmTag","ephemeralExpirationTimestamp","timestamp","unreadChats","notifyMessageCount","encryptedPrevEpochAnonId","encryptedPrevEpochRootKey","prevEpochRootKeyFingerprint","commandType","offset","length","validationToken","matchedText","canonicalUrl","description","title","groupJid","inviteCode","inviteExpiration","groupName","jpegThumbnail","accuracyInMeters","speedInMps","degreesClockwiseFromMagneticNorth","sequenceNumber","timeOffset","degreesLatitude","degreesLongitude","name","x","y","encKey","name","encPayload","encIv","text","groupingKey","senderTimestampMs","reactionMetadataDataclassData","style","textArgb","backgroundArgb","font","mailboxRootKey","error","mekId","rosterHash","recipientEncSk","version","encryptedMek","ephemeralEncryptionPk","signingPk","signature","recipientEpochHead","toMailboxSk","fromPk","mekId","senderEpochHead","rosterHash","ciphertext","toEpochHead","mekEncryptionVersion","epochRootKey","epochAnonId","threadId","encryptionVersion","ciphertext","plaintextPayload","error","encryptedMmk","exportRootKey","mailboxHeadHash","exportRootKey","epochNumber","mailboxAuthPublicKey","mailboxAuthPrivateKey","exportRootKey","epochNumber","mailboxEncryptionPublicKey","mailboxEncryptionPrivateKey","exportRootKey","epochNumber","mailboxSigningPublicKey","mailboxSigningPrivateKey","epochRootKey","epochAnonId","threadId","messageKey","error","encSk","encPk","authSk","authPk","deviceId","name","sigPk","authPk","encPk","signature","publicKey","epochAuthPublicKey","epochAuthPublicKeySig","epochStoragePublicKey","epochStoragePublicKeySig","encryptionVersionSignature","clientVersion","ocmfClientState","epochStoragePrivateKey","senderEpochHead","toMailboxPk","sk","pk","ciphertext","version","sk","pk","ephemeralEncryptionPk","signingPk","signature","version","epochRootKey","mailboxRootKey","orfClientState","epochAnonId","epochId","threadId","waCanonicalUserFbid","timestampMs","backupId","plaintextPayload","stanzaId","encryptedProtobuf","orfThreadId","valueSecretRef","offlineThreadingId","timestampMs","error","encryptedDevicePrivateKey","encryptedObliviousValidationTokenBlob","encryptedEpochStoragePrivateKey","encryptedOcmfClientState","encryptedOrfClientStateV2","encryptedMailboxRootKeyBlob","encryptedEpochAnonId","encryptedEpochRootKey","epochFbid","epochAnonId","epochData","wrappedRootKeyForSelf","epochSignature","epochRootKeyFingerprint","epochRootKey","epochNumber","userFbid","mailboxSigningPk","mailboxEncryptionPk","mailboxAuthPk","previousEpochHead","selfSignature","prevSignature","targetType","targetUsername","targetId","targetExpiringAtSec","xmaLayoutType","titleText","subtitleText","maxTitleNumOfLines","maxSubtitleNumOfLines","headerTitle","overlayIconGlyph","overlayTitle","overlayDescription","sentWithMessageId","messageText","headerSubtitle","xmaDataclass","contentRef","xmaDataclassType","signedXmaDataclassValidation","featureSharedSessionId","buttonType","title","actionUrl","nativeUrl","ctaType","actionContentBlob","encryptedMek","recipientsHash","recipientEncSk","mekEncryptionVersion","authPk","epochHead","authSk","authPk","authSk","authPk","authSk","authPk","recipientsHash","version","key","mekId","mailboxHeadHash","userFbid","epochNumber","exportRootKey","previousExportRootKey","previousEpochNumber","previousEpochHead","userFbid","epochNumber","exportRootKey","valid","errorMessage","key","mekId","rosterHash","mentionType","mentionedJid","offset","length","proof","root","leafIndex","totalLeaves","epochHead","deviceRosterHash","sequenceNumber","sigPk","encPk","authPk","preferredMessageEncryptionVersion","preferredMekEncryptionVersion","transportSigningPk","mek","encryptedMessageCiphertext","encryptedMessageSignature","transportSigningSk","mek","plaintext","ciphertext","signature","version","mekId","timestamp","messageId","threadId","userFbid","epochNumber","exportRootKey","previousExportRootKey","previousEpochNumber","previousEpochHead","userFbid","epochNumber","exportRootKey","actThreadId","selfFbid","valid","errorMessage","encryptedMmk","recipDeviceHash","encryptedMmk","recipMailboxHeadHash","orfThreadId","error","currentEpochRootKey","currentEpochAnonId","currentEpochFbid","epochStoragePrivateKey","deviceId","encryptedEpochKey","deviceEpochHmac","deviceId","epochStoragePublicKey","devicePublicKey","newEpochRootKey","newEpochAnonId","newEpochFbid","epochAnonId","epochRootKeyFingerprint","error","payload","version","vdId","vdPublicKey","vdEpochStoragePublicKey","vdEpochStoragePublicKeySig","ocmfRotationToken","deviceEpochHmac","minVersion","maxVersion","notReportableMinVersion","never"];
 
 function createPartialMessage(codec: { fromPartial(object: any): any }, base: any): any {
   return codec.fromPartial(base ?? {});
