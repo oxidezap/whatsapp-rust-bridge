@@ -22,7 +22,11 @@ test("generated operations preserve the published method contracts", async () =>
     (statement): statement is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(statement) && statement.name.text === "JsStoreCallbacks"
   );
   expect(store).toBeDefined();
-  for (const [name, signature] of Object.entries(baseline.storageCallbacks)) {
+  const storageCallbacks = {
+    ...baseline.storageCallbacks,
+    commitSnapshot: "commitSnapshot(name: string, state: Uint8Array, entries: [key: string, value: Uint8Array][], maintainIndex: boolean): Promise<void>;",
+  };
+  for (const [name, signature] of Object.entries(storageCallbacks)) {
     const members = store!.members.filter(member => member.name?.getText(source) === name);
     expect(members.length, name).toBe(1);
     expect(members[0]!.getText(source).replace(/\s+/g, " "), name).toBe(signature);

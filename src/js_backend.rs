@@ -1,7 +1,6 @@
 //! JS storage backend adapter.
 //!
-//! Implements the full `Backend` trait (SignalStore + AppSyncStore + ProtocolStore + DeviceStore)
-//! by delegating all storage operations to three JavaScript callback functions:
+//! Implements the `Backend` trait with JavaScript CRUD and atomic storage callbacks.
 //!
 //! - `get(store: string, key: string) -> Promise<Uint8Array | null>`
 //! - `set(store: string, key: string, value: Uint8Array) -> Promise<void>`
@@ -26,6 +25,7 @@ use whatsapp_rust::wacore::store::Device;
 use whatsapp_rust::wacore::store::InMemoryBackend;
 use whatsapp_rust::wacore::store::error::Result;
 use whatsapp_rust::wacore::store::traits::*;
+use whatsapp_rust::wacore::types::labels::LabelCommit;
 use whatsapp_rust::waproto::protobuf::Message;
 
 // ---------------------------------------------------------------------------
@@ -150,6 +150,7 @@ pub(crate) fn new_js_backend(handles: JsBackendHandles) -> Arc<JsBackend> {
 /// Storage backend that delegates all persistence to JavaScript callbacks.
 pub struct JsBackend {
     commit_patch_fn: Option<js_sys::Function>,
+    commit_snapshot_fn: Option<js_sys::Function>,
     touch_tc_token_fn: Option<js_sys::Function>,
     store_received_tc_token_fn: Option<js_sys::Function>,
     get_fn: js_sys::Function,
@@ -192,6 +193,7 @@ impl JsBackend {
         let has_prefix_delete = h.cap_prefix_delete && h.delete_prefix_fn.is_some();
         Self {
             commit_patch_fn: h.commit_patch_fn,
+            commit_snapshot_fn: h.commit_snapshot_fn,
             touch_tc_token_fn: h.touch_tc_token_fn,
             store_received_tc_token_fn: h.store_received_tc_token_fn,
             get_fn: h.get_fn,
@@ -686,15 +688,30 @@ impl JsBackend {
         key: &str,
         value: &T,
     ) -> Result<()> {
-        let bytes = serde_json::to_vec(value).map_err(|e| {
+        let bytes = Self::encode_json(value, store, key)?;
+        self.js_set(store, key, &bytes).await
+    }
+
+    fn encode_json<T: serde::Serialize>(value: &T, store: &str, key: &str) -> Result<Vec<u8>> {
+        serde_json::to_vec(value).map_err(|source| {
             wacore::store::error::StoreError::Serialization(Box::new(JsonStoreError {
                 op: "serialize",
-                store: store.to_string(),
-                key: key.to_string(),
-                source: e,
+                store: store.into(),
+                key: key.into(),
+                source,
             }))
-        })?;
-        self.js_set(store, key, &bytes).await
+        })
+    }
+
+    fn mutation_mac_entries(name: &str, macs: &[AppStateMutationMAC]) -> js_sys::Array {
+        let entries = js_sys::Array::new();
+        for mac in macs {
+            let pair = js_sys::Array::new();
+            pair.push(&format!("{name}:{}", to_hex(&mac.index_mac)).into());
+            pair.push(&Uint8Array::from(mac.value_mac.as_slice()));
+            entries.push(&pair);
+        }
+        entries
     }
 }
 
@@ -946,21 +963,39 @@ generated_app_sync_store! {
 
     async fn commit_patch(&self, name: &str, state: HashState, removed_index_macs: &[Vec<u8>], added: &[AppStateMutationMAC]) -> Result<()> {
         let callback = self.commit_patch_fn.as_ref().ok_or_else(|| js_err_to_store_err("commitPatch", JsValue::from_str("host must provide atomic commitPatch")))?;
-        let state = serde_json::to_vec(&state).map_err(|error| wacore::store::error::StoreError::Serialization(Box::new(JsonStoreError { op: "serialize", store: STORE_SYNC_VERSION.into(), key: name.into(), source: error })))?;
+        let state = Self::encode_json(&state, STORE_SYNC_VERSION, name)?;
         let removed = js_sys::Array::new();
         for mac in removed_index_macs { removed.push(&format!("{name}:{}",to_hex(mac)).into()); }
-        let additions = js_sys::Array::new();
-        for mac in added {
-            let pair = js_sys::Array::new();
-            pair.push(&format!("{name}:{}",to_hex(&mac.index_mac)).into());
-            pair.push(&js_sys::Uint8Array::from(mac.value_mac.as_slice()));
-            additions.push(&pair);
-        }
+        let additions = Self::mutation_mac_entries(name, added);
         let args = js_sys::Array::new();
         args.push(&name.into()); args.push(&js_sys::Uint8Array::from(state.as_slice()));
         args.push(&removed); args.push(&additions); args.push(&self.needs_self_index().into());
         let result = callback.apply(&JsValue::NULL, &args).map_err(|error|js_err_to_store_err("commitPatch",error))?;
         resolve_promise(result).await.map_err(|error|js_err_to_store_err("commitPatch",error))?;
+        Ok(())
+    }
+
+    async fn commit_snapshot_with_labels(
+        &self,
+        name: &str,
+        state: HashState,
+        mutation_macs: &[AppStateMutationMAC],
+        _label_commit: Option<LabelCommit<'_>>,
+    ) -> Result<()> {
+        // The JS backend has no materialized label projection.
+        let callback = self.commit_snapshot_fn.as_ref().ok_or_else(|| {
+            js_err_to_store_err("commitSnapshot", JsValue::from_str("host must provide atomic commitSnapshot"))
+        })?;
+        let state = Self::encode_json(&state, STORE_SYNC_VERSION, name)?;
+        let args = js_sys::Array::new();
+        args.push(&name.into());
+        args.push(&Uint8Array::from(state.as_slice()));
+        args.push(&Self::mutation_mac_entries(name, mutation_macs));
+        args.push(&self.needs_self_index().into());
+        let result = callback.apply(&JsValue::NULL, &args)
+            .map_err(|error| js_err_to_store_err("commitSnapshot", error))?;
+        resolve_promise(result).await
+            .map_err(|error| js_err_to_store_err("commitSnapshot", error))?;
         Ok(())
     }
 
@@ -1838,6 +1873,7 @@ mod batch_store_tests {
         let refuse = js_sys::Function::new_no_args("throw new Error('per-key write')");
         JsBackend::new(JsBackendHandles {
             commit_patch_fn: None,
+            commit_snapshot_fn: None,
             touch_tc_token_fn: None,
             store_received_tc_token_fn: None,
             get_fn: refuse.clone(),
@@ -2116,6 +2152,7 @@ mod device_account_authority_tests {
         .expect("slot init");
         JsBackendHandles {
             commit_patch_fn: None,
+            commit_snapshot_fn: None,
             touch_tc_token_fn: None,
             store_received_tc_token_fn: None,
             get_fn: js_sys::Function::new_with_args(
@@ -2573,6 +2610,7 @@ mod generated_callback_tests {
         let value = js_sys::eval(source).expect("storage callback fixture");
         for name in [
             "commitPatch",
+            "commitSnapshot",
             "touchTcTokenSenderTimestamp",
             "storeReceivedTcToken",
         ] {
@@ -2592,7 +2630,7 @@ mod generated_callback_tests {
             r#"(() => {
             const reads = [];
             const store = { reads };
-            for (const name of ['get','set','delete','commitPatch','touchTcTokenSenderTimestamp','storeReceivedTcToken','setMany','deleteMany','getMany','listKeys','deletePrefix']) {
+            for (const name of ['get','set','delete','commitPatch','commitSnapshot','touchTcTokenSenderTimestamp','storeReceivedTcToken','setMany','deleteMany','getMany','listKeys','deletePrefix']) {
                 Object.defineProperty(store, name, { get() { reads.push(name); return () => null; } });
             }
             Object.defineProperty(store, 'capabilities', { get() { reads.push('capabilities'); return {}; } });
@@ -2618,6 +2656,7 @@ mod generated_callback_tests {
                 "set",
                 "delete",
                 "commitPatch",
+                "commitSnapshot",
                 "touchTcTokenSenderTimestamp",
                 "storeReceivedTcToken",
                 "setMany",
@@ -2896,6 +2935,17 @@ mod atomic_storage_contract_tests {
                 .to_string()
                 .contains("host must provide atomic commitPatch")
         );
+        let error = backend
+            .commit_snapshot_with_labels("regular", patch(1), &[mac(1, 1)], None)
+            .await
+            .unwrap_err();
+        assert!(
+            error
+                .source()
+                .unwrap()
+                .to_string()
+                .contains("host must provide atomic commitSnapshot")
+        );
         assert!(
             backend
                 .touch_tc_token_sender_timestamp("jid", 1)
@@ -3075,6 +3125,112 @@ mod atomic_storage_contract_tests {
             backend.get_mutation_mac("regular", &[1; 32]).await.unwrap(),
             None
         );
+    }
+
+    #[test]
+    async fn snapshot_replaces_only_its_collection_and_index() {
+        let (_, backend) = host("atomic-snapshot-replace");
+        backend
+            .commit_patch("regular", patch(1), &[], &[mac(1, 1), mac(2, 2)])
+            .await
+            .unwrap();
+        backend
+            .commit_patch("regular_low", patch(1), &[], &[mac(1, 4)])
+            .await
+            .unwrap();
+
+        for (version, replacement, expected) in
+            [(2, vec![mac(1, 3)], Some(vec![3; 32])), (3, vec![], None)]
+        {
+            backend
+                .commit_snapshot_with_labels("regular", patch(version), &replacement, None)
+                .await
+                .unwrap();
+            let state = backend.get_version("regular").await.unwrap().unwrap();
+            assert_eq!(state.version, version);
+            assert_eq!(state.hash, [version as u8; 128]);
+            assert_eq!(
+                backend.get_mutation_mac("regular", &[1; 32]).await.unwrap(),
+                expected
+            );
+            assert_eq!(
+                backend.get_mutation_mac("regular", &[2; 32]).await.unwrap(),
+                None
+            );
+            let mut index: Vec<String> = backend
+                .js_get_json(STORE_META, MUTATION_MAC_INDEX)
+                .await
+                .unwrap()
+                .unwrap();
+            index.sort_unstable();
+            let mut expected_index = vec![format!("regular_low:{}", to_hex(&[1; 32]))];
+            if !replacement.is_empty() {
+                expected_index.insert(0, format!("regular:{}", to_hex(&[1; 32])));
+            }
+            assert_eq!(index, expected_index);
+        }
+        assert_eq!(
+            backend
+                .get_version("regular_low")
+                .await
+                .unwrap()
+                .unwrap()
+                .version,
+            1
+        );
+        assert_eq!(
+            backend
+                .get_mutation_mac("regular_low", &[1; 32])
+                .await
+                .unwrap(),
+            Some(vec![4; 32])
+        );
+    }
+
+    #[test]
+    async fn snapshot_errors_keep_old_or_complete_new_state() {
+        let (value, writer) = host("atomic-snapshot-errors");
+        let (_, reader) = host("atomic-snapshot-errors");
+        writer
+            .commit_patch("regular", patch(1), &[], &[mac(1, 1)])
+            .await
+            .unwrap();
+
+        for (mode, visible_version) in [("before", 1), ("after", 2)] {
+            failure(&value, mode);
+            let error = writer
+                .commit_snapshot_with_labels("regular", patch(2), &[mac(2, 2)], None)
+                .await
+                .unwrap_err();
+            assert!(
+                error
+                    .source()
+                    .unwrap()
+                    .to_string()
+                    .contains(&format!("{mode} commit"))
+            );
+            let state = reader.get_version("regular").await.unwrap().unwrap();
+            assert_eq!(state.version, u64::from(visible_version));
+            assert_eq!(state.hash, [visible_version; 128]);
+            for index in [1, 2] {
+                assert_eq!(
+                    reader
+                        .get_mutation_mac("regular", &[index; 32])
+                        .await
+                        .unwrap(),
+                    (index == visible_version).then(|| vec![index; 32])
+                );
+            }
+            let keys: Vec<String> = reader
+                .js_get_json(STORE_META, MUTATION_MAC_INDEX)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                keys,
+                vec![format!("regular:{}", to_hex(&[visible_version; 32]))]
+            );
+        }
     }
 
     #[test]

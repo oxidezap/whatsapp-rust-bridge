@@ -70,6 +70,22 @@ fn catalog() -> Vec<Callback> {
              * There is no get/set or setMany fallback. */"###,
         },
         Callback {
+            name: "commitSnapshot",
+            field: "commit_snapshot_fn",
+            support: Support::RequiredAtomic,
+            capability: None,
+            parameters: "name: string, state: Uint8Array, entries: [key: string, value: Uint8Array][], maintainIndex: boolean",
+            result: "void",
+            doc: r###"/** Atomically replace `mutation_mac` rows for the exact `name + ":"` prefix and write
+             * `sync_version[name]`. `entries` is the complete replacement, including when empty.
+             * Keys include the prefix and state uses the same JSON bytes as commitPatch.
+             * With maintainIndex, replace the same prefix in `meta[mutation_mac_keys]` in the
+             * transaction. Preserve all other collections. Share the transaction or lock with
+             * every writer in the device scope, including commitPatch.
+             * Resolve only after persistence. Failure or cancellation leaves either the old
+             * snapshot or the complete new one. Propagate errors even after a complete commit. */"###,
+        },
+        Callback {
             name: "touchTcTokenSenderTimestamp",
             field: "touch_tc_token_fn",
             support: Support::RequiredAtomic,
@@ -300,12 +316,11 @@ const INTERFACE_DOC: &str = r###"/**
  * fixed STORE_* namespaces (e.g. "session", "msg_secret", "lid_mapping") and
  * `key` is an opaque, namespace-scoped id; values are raw bytes.
  *
- * All six CRUD and atomic callbacks are mandatory at construction.
+ * All seven CRUD and atomic callbacks are mandatory at construction.
  * Missing or non-function callbacks reject before backend initialization.
  * `get`/`set`/`delete` provide ordinary CRUD. The atomic callbacks are required
- * to commit app-state patches and merge trusted-contact tokens: a three-method
- * store cannot implement those operations safely. They never fall back to
- * separate CRUD calls or non-transactional batches.
+ * to commit app-state patches, replace snapshots, and merge trusted-contact
+ * tokens. Keep each commit inside one transaction or shared lock.
  *
  * The remaining methods are optional performance/structural primitives:
  *   - `setMany`/`deleteMany` collapse N per-key FFI crossings into one (this is

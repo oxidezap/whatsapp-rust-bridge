@@ -268,7 +268,10 @@ fn specs() -> Vec<Variant> {
             feature: "client-media",
             arms: vec![
                 Arm {
-                    pattern: parse_quote!(whatsapp_rust::MediaRetryResult::Success { direct_path }),
+                    pattern: parse_quote!(whatsapp_rust::MediaRetryResult::Success {
+                        direct_path,
+                        ..
+                    }),
                     outcome: Outcome::SuccessField(parse_quote!(direct_path)),
                 },
                 Arm {
