@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.28.0](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.27.1...v0.28.0) (2026-12-04)
+
+
+### Features
+
+* let the host own its presence through ClientPolicies.presencePolicy ([#197](https://github.com/oxidezap/whatsapp-rust-bridge/issues/197)) ([99fc78c](https://github.com/oxidezap/whatsapp-rust-bridge/commit/99fc78cf37185ccdf845ca94d1c5c3afefc4798f))
+
+
+### Bug Fixes
+
+* **deps:** bump whatsapp-rust pin to d1e0791 ([#199](https://github.com/oxidezap/whatsapp-rust-bridge/issues/199)) ([f409e6a](https://github.com/oxidezap/whatsapp-rust-bridge/commit/f409e6a79974e66cb3aa34c9b28c34d196ff700a))
+
 ## [0.27.1](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.27.0...v0.27.1) (2026-11-30)
 
 
