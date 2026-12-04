@@ -518,6 +518,14 @@ export interface ClientPolicies {
    */
   additionalStaticMediaHosts?: readonly string[];
   /**
+   * Who sends the account's own `available` presence on connect and after the
+   * push name sync. With `"automatic"`, the core's default, the core sends it.
+   * With `"manual"`, every global presence goes through `sendPresence`.
+   * While a companion is available, the phone gets no notifications.
+   * Omitted leaves the core's default in place.
+   */
+  presencePolicy?: "automatic" | "manual";
+  /**
    * Synchronously decide whether to accept a history-sync chunk.
     * Only the boolean true accepts. False permanently acknowledges the chunk
     * and prevents retry. Thrown errors and non-boolean results do the same,
@@ -2143,6 +2151,31 @@ fn parse_noise_cert_policy(
     }
 }
 
+/// `None` when the host leaves the policy to the core's default.
+fn parse_presence_policy(
+    policies: Option<&JsValue>,
+) -> Result<Option<whatsapp_rust::PresencePolicy>, crate::errors::BridgeError> {
+    use whatsapp_rust::PresencePolicy;
+    let Some(policies) = policies.filter(|value| !value.is_null() && !value.is_undefined()) else {
+        return Ok(None);
+    };
+    let invalid = || {
+        crate::errors::invalid_arg(
+            "policies",
+            "policies.presencePolicy must be \"automatic\" or \"manual\"",
+        )
+    };
+    let value = js_sys::Reflect::get(policies, &"presencePolicy".into()).map_err(|_| invalid())?;
+    if value.is_null() || value.is_undefined() {
+        return Ok(None);
+    }
+    match value.as_string().as_deref() {
+        Some("automatic") => Ok(Some(PresencePolicy::Automatic)),
+        Some("manual") => Ok(Some(PresencePolicy::Manual)),
+        _ => Err(invalid()),
+    }
+}
+
 /// Parse the optional pre-key upload batch size. The core clamps to the
 /// protocol-safe range at upload time, so we only reject inputs that can't be a
 /// valid count here (non-numeric / negative / fractional / beyond u32).
@@ -2311,6 +2344,7 @@ pub async fn create_whatsapp_client(
         crate::history_sync_admission::JsHistorySyncAdmission::from_policies(policies_js.as_ref())?;
     let additional_static_media_hosts =
         crate::history_sync_admission::static_media_hosts(policies_js.as_ref())?;
+    let presence_policy = parse_presence_policy(policies_js.as_ref())?;
 
     // The core owns runtime ports through Arc even on the local WASM executor.
     #[allow(clippy::arc_with_non_send_sync)]
@@ -2393,6 +2427,10 @@ pub async fn create_whatsapp_client(
         Some(version) => builder.with_version_override(version),
         None => builder,
     };
+    let builder = match presence_policy {
+        Some(policy) => builder.with_presence_policy(policy),
+        None => builder,
+    };
     let (client, sync_rx) = builder
         .build()
         .await
@@ -2440,6 +2478,48 @@ pub async fn create_whatsapp_client(
         teardown_kind: Arc::new(std::sync::atomic::AtomicU8::new(0)),
         alloc_meter,
     })
+}
+
+#[cfg(test)]
+mod presence_policy_tests {
+    use super::*;
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+    use whatsapp_rust::PresencePolicy;
+
+    async fn policy_of(policies: Option<&str>) -> PresencePolicy {
+        let transport = js_sys::eval("({connect(){},send(){},disconnect(){}})").unwrap();
+        let http =
+            js_sys::eval("({execute:async()=>{throw new Error('unexpected HTTP')}})").unwrap();
+        let policies = policies.map(|source| js_sys::eval(source).unwrap());
+        let client = create_whatsapp_client(
+            transport, http, None, None, None, None, None, None, policies,
+        )
+        .await
+        .unwrap();
+        let core = client.client.unwaited(Unwaited::Local);
+        let policy = core.presence_policy();
+        core.signal_shutdown_sync();
+        policy
+    }
+
+    #[test]
+    async fn the_configured_policy_reaches_the_core() {
+        assert_eq!(
+            policy_of(Some("({presencePolicy:'manual'})")).await,
+            PresencePolicy::Manual
+        );
+        assert_eq!(
+            policy_of(Some("({presencePolicy:'automatic'})")).await,
+            PresencePolicy::Automatic
+        );
+    }
+
+    #[test]
+    async fn an_absent_policy_keeps_the_core_default() {
+        let default = whatsapp_rust::client::ClientOptions::default().presence_policy;
+        assert_eq!(policy_of(None).await, default);
+        assert_eq!(policy_of(Some("({})")).await, default);
+    }
 }
 
 #[cfg(all(test, feature = "client-media"))]
