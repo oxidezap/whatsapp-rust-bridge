@@ -764,6 +764,14 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                 .or_else(|| serialize_with_type(f))
                                 .or_else(|| boundary_stringified_jid(&name, f))
                                 .or_else(|| boundary_identity_key(&name, f))
+                                .or_else(|| {
+                                    (name == "CompanionCodeRequest"
+                                        && field_name == "timeout"
+                                        && matches!(&f.ty, Type::Path(ty) if ty.path.segments.last().is_some_and(|segment| segment.ident == "Duration")))
+                                    .then(|| {
+                                        ("{ secs: number | string; nanos: number }".into(), false)
+                                    })
+                                })
                                 .unwrap_or_else(|| rust_type_to_ts(&f.ty));
                             let serde_name = get_serde_rename(f);
                             TsField {
@@ -1706,6 +1714,9 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
 
                 // MessageId → string
                 "MessageId" => ("string".to_string(), false),
+
+                // CompanionQrPlatform serializes its wire byte as a char.
+                "CompanionQrPlatform" => ("string".to_string(), false),
 
                 // MessageServerId → number
                 "MessageServerId" => ("number".to_string(), false),

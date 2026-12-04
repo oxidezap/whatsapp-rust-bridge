@@ -333,6 +333,17 @@ export interface ClientOutdated {
   raw?: any | null;
 }
 
+/** A companion asked this primary to approve a code. The host obtains the code from the user and submits this ID to its primary link API. No reference, Noise key, wrapped key or code is exposed in the event. */
+export interface CompanionCodeRequest {
+  request_id: number | string;
+  platform?: string | null;
+  display?: string | null;
+  /** Remaining local admission window, not a service expiry guarantee. */
+  timeout: { secs: number | string; nanos: number };
+}
+
+export type CompanionPairingMethod = "qr-code" | "shortcake-with-passkeys";
+
 export interface ConnectFailure {
   reason: ConnectFailureReason;
   /** The server's `message` attribute on the `<failure>` stanza, when present. */
@@ -668,6 +679,16 @@ export interface FavoritesUpdate {
   /** `favorites`, in the order the phone shows them; each entry's `id` is a chat JID string. */
   action: import('./proto-types').proto.SyncActionValue.IFavoritesAction;
   from_full_sync: boolean;
+}
+
+/** The primary phone's answer to a `FULL_HISTORY_SYNC_ON_DEMAND` peer data operation (`PeerDataOperationResult.fullHistorySyncOnDemandRequestResponse`). The primary delivers any shared history separately as [`Event::HistorySync`]. */
+export interface FullHistorySyncOnDemandResponse {
+  /** `requestMetadata.requestId` as echoed by the primary. */
+  request_id?: string | null;
+  /** Stanza ID of the peer message this answers. */
+  stanza_id?: string | null;
+  /** `None` when absent or a code this client does not know. */
+  response_code?: import('./proto-types').proto.Message.PeerDataOperationRequestResponseMessage.PeerDataOperationResult.FullHistorySyncOnDemandResponseCode | null;
 }
 
 export type GroupAddReason = "invite" | "accept" | "linked_group_join" | "auto_add" | "default_subgroup_admin_add" | "default_sub_group_promote" | "invite_auto_add" | "general_chat_auto_add";
@@ -1181,6 +1202,8 @@ export interface MobileSessionBinding {
   identity_hash: Uint8Array;
   platform: StoredMobilePlatform;
   role: StoredMobileRole;
+  companion_installation?: Uint8Array | null;
+  companion_bootstrap_complete: boolean;
   registration_context: Uint8Array;
   registration_checkpoint?: Uint8Array | null;
   primary_state?: Uint8Array | null;
@@ -1220,6 +1243,8 @@ export interface MsgMetaInfo {
   reporting_token?: Uint8Array | null;
   /** `v` attr on `<reporting_token>`. WA Web defaults to 1 when missing. */
   reporting_token_version?: number | string | null;
+  /** Schedule information accompanying a conditional-reveal envelope. */
+  scheduled?: ScheduledMessageMetadata | null;
 }
 
 /** Message-secret write entry keyed by chat, sender, and message ID. */
@@ -1326,6 +1351,12 @@ export interface OfflineSyncPreview {
 /** How the server refused a pair-code request, as a matchable status.  The five named variants are the complete set WA Web's own response parser accepts (`WASmaxInMdIqMixinErrors.parseIqMixinErrors`, reached from `WASmaxInMdCompanionHelloResponseError`); anything else makes its RPC throw "unknown error". They exist so a consumer can branch on the refusal instead of matching the formatted message, which is not a stable surface.  Both stages report through this, though they were read off `companion_hello` and the `companion_finish` parser is narrower — `WASmaxInMdCompanionFinishErrors` admits only `bad-request` and `internal-server-error`, and WA Web shows its generic failure for anything else. A code outside that pair is still classified here rather than discarded: what a consumer does about a refusal follows from the code, which is one namespace across both requests, and answering "nothing was refused" to a refusal we can read would be worse than naming it.  The numbers are the `code` attribute, and each is the enum's whole wire form — [`code()`](Self::code) is what `Serialize` emits and what `From<i32>` reads back. WA Web pairs each code with a literal `text` (`429`/`rate-overlimit`, `452`/`feature-not-available`, …) and rejects a response whose two disagree, so construct these through [`from_server`](Self::from_server) rather than from a code alone: it is the only constructor that sees both attributes, and the only one that can decline to classify.  WA Web branches on exactly two of them (`DevicePhoneNumberCodeScreen`, on `CompanionHelloError.type.name`): [`RateOverlimit`](Self::RateOverlimit) becomes "too many attempts, try again later" and [`FeatureNotAvailable`](Self::FeatureNotAvailable) becomes "not available to you yet, link with QR code instead". The rest share a generic "try again or link with the QR code". In every case it resets the linking flow and waits for the person to act — it never retries on its own, and never reads the `backoff` hint, so treat that value as the server's advice rather than a schedule WA Web is known to follow. Wire codes: 400=BadRequest, 403=Forbidden, 429=RateOverlimit, 452=FeatureNotAvailable, 500=InternalServerError */
 export type PairCodeRejection = number;
 
+/** A service reply that has not assigned a companion address. These states never authorize proof publication or bootstrap. */
+export type PairDeviceContinuation =
+  | { kind: "correct_timestamp"; timestamp_seconds: number | string }
+  | { kind: "change_method"; methods: CompanionPairingMethod[] }
+  | { kind: "complete_challenges"; challenges: PairingChallenge[] };
+
 export interface PairError {
   id: string;
   lid: string;
@@ -1359,6 +1390,16 @@ export interface PairSuccess {
   platform: string;
 }
 
+export type PairingChallenge =
+  | { kind: "passkey_create"; already_created: boolean }
+  | { kind: "friction"; location?: PairingLocation | null };
+
+export type PairingChallengeCompletion =
+  | { kind: "passkey_create"; created: boolean }
+  | { kind: "friction" };
+
+export type PairingChallengeKind = "passkey-create" | "friction";
+
 /** Generated pair code for phone number linking. User should enter this code on their phone in WhatsApp > Linked Devices. */
 export interface PairingCode {
   /** The 8-character pairing code to display. */
@@ -1381,6 +1422,11 @@ export interface PairingCodeError {
 export interface PairingCodeRefresh {
   /** `true` when the server set `force_manual_refresh` — the code must be re-requested explicitly rather than auto-rotated. */
   force_manual: boolean;
+}
+
+export interface PairingLocation {
+  latitude: number;
+  longitude: number;
 }
 
 /** A QR code the consumer renders during multi-device pairing. */
@@ -1503,6 +1549,9 @@ export type ReceiptType =
   | "HistorySync"
   | { "Other": string };
 
+/** Android app store age status in the `/consent` form. */
+export type RegistrationAppStoreAgeStatus = "verified" | "declared" | "supervised" | "supervised_approval_pending" | "supervised_approval_denied" | "unknown";
+
 /** Versioned local checkpoint. This contains no phone number, PIN, OTP or keys.  Persist it alongside environment-bound identity material before sending an attempt. Restoring an in-flight operation yields OutcomeUnknown, never an automatic resend. The host owns atomic publication and durable writes. */
 export interface RegistrationCheckpoint {
   schema_version: number;
@@ -1517,6 +1566,9 @@ export interface RegistrationCheckpoint {
   last_time_ms: number | string;
 }
 
+/** The step requested by the server after verification. A request for a parent or a step the client does not recognize requires separate host handling. */
+export type RegistrationConsentRequirement = "date_of_birth" | "app_store_age" | "parent_or_guardian" | "unspecified" | "unrecognized";
+
 /** Known verification-route hints. No entered OTP/PIN or challenge bytes are held. Strings may include telephone prefixes and deliberately have no Debug output. */
 export interface RegistrationDeliveryHints {
   code_length?: number | null;
@@ -1527,10 +1579,10 @@ export interface RegistrationDeliveryHints {
 }
 
 /** A relative registration operation, never a production destination. */
-export type RegistrationEndpointPath = "/exist" | "/code" | "/register" | "/challenge" | "/security";
+export type RegistrationEndpointPath = "/exist" | "/code" | "/register" | "/challenge" | "/security" | "/consent";
 
 /** Local workflow operations, not endpoint names or wire values. */
-export type RegistrationOperation = "CheckAccount" | "RequestCode" | "SubmitCode" | "SubmitChallenge" | "SubmitPin";
+export type RegistrationOperation = "CheckAccount" | "RequestCode" | "SubmitCode" | "SubmitChallenge" | "SubmitPin" | "SubmitConsent";
 
 export type RegistrationPlatform = "Android" | "SMBA" | "iOS" | "SMB iOS";
 
@@ -1550,7 +1602,8 @@ export type RegistrationStage =
   | { "OutcomeUnknown": { token: AttemptToken; operation: RegistrationOperation } }
   | "Verified"
   | "Registered"
-  | "Rejected";
+  | "Rejected"
+  | { "AwaitingConsent": RegistrationConsentRequirement };
 
 export interface RelayLatencyEntry {
   kind: RelayLatencyKind;
@@ -1577,6 +1630,26 @@ export interface RemoveRecentStickerUpdate {
 }
 
 export type RevokedSuggestionReason = "approved" | "rejected" | "cancelled";
+
+export interface ScheduledMessageMetadata {
+  reveal_key_id: string;
+  /** Unix seconds. */
+  scheduled_at: number | string;
+}
+
+export interface ScheduledMessagePosted {
+  reveal_key_id: string;
+  /** Server status. Unknown values are retained verbatim. */
+  status: string;
+}
+
+/** Match this notification to a retained envelope by reveal key ID and chat. */
+export interface ScheduledMessageRevealed {
+  reveal_key_id: string;
+  chat?: Jid | null;
+  /** Unix seconds when the notification includes the scheduled time. */
+  scheduled_at?: number | string | null;
+}
 
 /** Parsed screen-share state for one participant. */
 export interface ScreenShare {
@@ -1661,7 +1734,7 @@ export interface StatusPrivacyUpdate {
 
 export type StoredMobilePlatform = "android" | "android_business" | "ios" | "ios_business";
 
-export type StoredMobileRole = "primary";
+export type StoredMobileRole = "primary" | "companion";
 
 export interface StreamError {
   code: string;
@@ -2040,4 +2113,8 @@ pub(crate) const CORE_EVENT_VARIANTS: &[&str] = &[
     "CallLogHistory",
     "UnarchiveChatsSettingUpdate",
     "LabelSublistUpdate",
+    "CompanionCodeRequest",
+    "FullHistorySyncOnDemandResponse",
+    "ScheduledMessageRevealed",
+    "ScheduledMessagePosted",
 ];

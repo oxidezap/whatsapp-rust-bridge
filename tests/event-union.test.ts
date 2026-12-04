@@ -55,6 +55,8 @@ const PUBLISHED: Record<string, string> = {
   contact_removed: "ContactRemoved",
   pairing_qr_codes_exhausted: "PairingQrCodesExhausted",
   client_expiration_changed: "ClientExpirationChanged",
+  scheduled_message_revealed: "ScheduledMessageRevealed",
+  scheduled_message_posted: "ScheduledMessagePosted",
   contact_update: "ContactUpdate",
   pin_update: "PinUpdate",
   mute_update: "MuteUpdate",
@@ -94,6 +96,7 @@ const PUBLISHED: Record<string, string> = {
   raw_node: "{ tag: string; attrs: Record<string, string>; content?: unknown }",
   history_sync: "import('./proto-types.js').proto.IHistorySync & { syncType: number; chunkOrder?: number; progress?: number; peerDataRequestSessionId?: string }",
   pairing_code_error: "PairingCodeError",
+  full_history_sync_on_demand_response: "FullHistorySyncOnDemandResponse",
 };
 
 function typeTokens(text: string): string {
