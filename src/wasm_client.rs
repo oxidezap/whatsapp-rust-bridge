@@ -334,6 +334,8 @@ bridge_events! {
         PairingQrCodesExhausted  => "pairing_qr_codes_exhausted"    => "PairingQrCodesExhausted",
         ClientExpirationChanged  => "client_expiration_changed"     => "ClientExpirationChanged",
         LabelSublistUpdate       => "label_sublist_update"           => "LabelSublistUpdate",
+        ScheduledMessageRevealed => "scheduled_message_revealed"     => "ScheduledMessageRevealed",
+        ScheduledMessagePosted   => "scheduled_message_posted"       => "ScheduledMessagePosted",
     }
     // Events carrying a protobuf field beside their own. That field crosses in
     // the protobufjs shape its declaration names, keeping an explicit `false` or
@@ -388,6 +390,7 @@ bridge_events! {
         // Special-cased for `backoff`: serializing a `Duration` emits
         // `{ secs, nanos }`, and this bridge crosses one as whole seconds.
         PairingCodeError               => "pairing_code_error"              => "PairingCodeError",
+        FullHistorySyncOnDemandResponse => "full_history_sync_on_demand_response" => "FullHistorySyncOnDemandResponse",
     }
 }
 
@@ -420,6 +423,10 @@ const UNDISPATCHED_EVENT_VARIANTS: &[(&str, &str)] = &[
          acquire_enc_decrypt_failed_forwarding(). Publishing it would add an \
          event that can never fire; delivering it needs a lease toggle of the \
          kind setRawNodeForwarding is, which is a separate change.",
+    ),
+    (
+        "CompanionCodeRequest",
+        "emitted by the mobile primary linking API, which the bridge does not enable",
     ),
 ];
 
@@ -1992,6 +1999,17 @@ fn event_to_js_special(event: &Event) -> Result<JsValue, JsValue> {
             }
             js_sys::Reflect::set(&d, &"error".into(), &error.error.as_str().into())?;
             ("pairing_code_error", d.into())
+        }
+        Event::FullHistorySyncOnDemandResponse(response) => {
+            let data = crate::proto::to_js_value(response)?;
+            if let Some(code) = response.response_code {
+                js_sys::Reflect::set(
+                    &data,
+                    &interned("response_code"),
+                    &JsValue::from(code as i32),
+                )?;
+            }
+            ("full_history_sync_on_demand_response", data)
         }
         Event::Notification(node) => {
             let data = node_ref_to_js(node.get())?;
@@ -4391,11 +4409,13 @@ mod dispatched_event_tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
     use whatsapp_rust::Timestamp;
     use whatsapp_rust::wacore::pair_code::PairCodeRejection;
+    use whatsapp_rust::wacore::scheduled::ScheduledRevealKey;
     use whatsapp_rust::wacore::types::events::{
         AppStateSyncFailed, ArchiveUpdate, CallLogSync, ClientExpirationChanged, ContactRemoved,
         ContactUpdate, DecryptFailMode, DisableLinkPreviewsUpdate, LockChatUpdate,
-        MessageLabelAssociationUpdate, MuteUpdate, PairingCodeError, PairingQrCodesExhausted,
-        PinUpdate, QuickReplyUpdate, UnavailableType, UndecryptableMessage,
+        FullHistorySyncOnDemandResponse, MessageLabelAssociationUpdate, MuteUpdate,
+        PairingCodeError, PairingQrCodesExhausted, PinUpdate, QuickReplyUpdate,
+        ScheduledMessagePosted, ScheduledMessageRevealed, UnavailableType, UndecryptableMessage,
     };
     use whatsapp_rust::wacore::types::message::{
         EncMediaType, MessageInfo, PollType, StanzaMessageType,
@@ -4405,6 +4425,7 @@ mod dispatched_event_tests {
         PinAction, PrivacySettingDisableLinkPreviewsAction, QuickReplyAction, SyncActionMessage,
         SyncActionMessageRange,
     };
+    use whatsapp_rust::waproto::whatsapp::message::peer_data_operation_request_response_message::peer_data_operation_result::FullHistorySyncOnDemandResponseCode;
     use whatsapp_rust::waproto::whatsapp::{CallLogRecord, MessageKey};
 
     /// The `{ type, data }` pairs an `onEvent` host was handed.
@@ -4915,6 +4936,60 @@ mod dispatched_event_tests {
         // so it stays absent rather than arriving as an empty array.
         assert!(field(&action, "keywords").is_undefined());
         assert!(field(&action, "associatedLabelIds").is_undefined());
+    }
+
+    #[test]
+    async fn scheduled_message_notifications_keep_metadata_and_omit_the_reveal_key() {
+        let (name, data) = deliver(Event::ScheduledMessageRevealed(Box::new(
+            ScheduledMessageRevealed::builder()
+                .reveal_key_id("schedule-1".into())
+                .reveal_key(ScheduledRevealKey::from_bytes([7; 32]))
+                .scheduled_at(1234)
+                .build(),
+        )))
+        .await;
+        assert_eq!(name, "scheduled_message_revealed");
+        assert_eq!(
+            field(&data, "reveal_key_id").as_string().as_deref(),
+            Some("schedule-1")
+        );
+        assert_eq!(field(&data, "scheduled_at").as_f64(), Some(1234.0));
+        assert!(field(&data, "chat").is_undefined());
+        assert!(field(&data, "reveal_key").is_undefined());
+
+        let (name, data) = deliver(Event::ScheduledMessagePosted(
+            ScheduledMessagePosted::builder()
+                .reveal_key_id("schedule-1".into())
+                .status("FUTURE_STATUS".into())
+                .build(),
+        ))
+        .await;
+        assert_eq!(name, "scheduled_message_posted");
+        assert_eq!(
+            field(&data, "reveal_key_id").as_string().as_deref(),
+            Some("schedule-1")
+        );
+        assert_eq!(
+            field(&data, "status").as_string().as_deref(),
+            Some("FUTURE_STATUS")
+        );
+    }
+
+    #[test]
+    async fn full_history_sync_response_preserves_the_request_and_response_code() {
+        let (name, data) = deliver(Event::FullHistorySyncOnDemandResponse(
+            FullHistorySyncOnDemandResponse::builder()
+                .request_id("history-1".into())
+                .response_code(FullHistorySyncOnDemandResponseCode::DECLINED_SHARING_HISTORY)
+                .build(),
+        ))
+        .await;
+        assert_eq!(name, "full_history_sync_on_demand_response");
+        assert_eq!(
+            field(&data, "request_id").as_string().as_deref(),
+            Some("history-1")
+        );
+        assert_eq!(field(&data, "response_code").as_f64(), Some(2.0));
     }
 
     #[test]
