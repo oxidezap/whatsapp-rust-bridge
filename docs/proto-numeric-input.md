@@ -50,6 +50,6 @@ Integer fields require an exact integer in range. Integer strings are parsed fro
 
 ## Errors
 
-Rejections use `Error` with `invalid <type>: <value>`. Wrong input kinds name the declared type and quote strings, as in `invalid int64: ""`. Range and integrality errors use the underlying width from `@bufbuild/protobuf`, such as `int32` for `sfixed32` or `float32` for `float`.
+Rejections use `Error` with `invalid <type>: <value>`. Parser errors name the declared type and quote strings, including fractional integer strings such as `invalid sfixed32: "12.5"`. Rejected booleans and arrays render as `boolean` and `object`. Errors raised by Buf's writer use its underlying width, such as `int32` for `sfixed32` or `float32` for `float`.
 
-[The writer](../ts/proto-reader.ts) implements these rules for the generated codecs. [The tests](../tests/proto-numeric-input.test.ts) cover the matrix.
+[The writer](../ts/proto-reader.ts) implements these rules for the generated codecs. [The numeric input tests](../tests/proto-numeric-input.test.ts) cover scalar parsing and compare wide encodings against bigint inputs.

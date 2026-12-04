@@ -1,6 +1,6 @@
 # Memory cost of the generated protobuf codecs
 
-This study measured the 657-codec artifact at `d5b6b38`. After a six-type workload, lazy construction per type reduced private memory by 1.91 MiB on Node 22 and 0.93 MiB on Node 26 in the default runs. Removing unused types saved more on Node 22 and removed public exports. The lazy design was an experiment.
+This study measured the 657-codec artifact at `d5b6b38`. After a six-type workload, lazy construction per type showed median private-memory reductions of 1.91 MiB on Node 22 and 0.93 MiB on Node 26 in the default runs. Node 26's page-commit variation limits the precision of that delta. Removing types outside this workload's reach saved more on Node 22 and broke the public API for callers of those types. The lazy design was an experiment.
 
 ## Method
 
@@ -41,7 +41,7 @@ The closure counts transitive encode and decode calls. Even codecs outside the r
 
 ## Codec-only experiment
 
-`bench:codec-memory` used 25 repetitions per arm. The table reports median KiB and deltas against the zero-codec baseline.
+`bench:codec-memory` used 25 repetitions per arm. All memory columns use median KiB. The `v22 Δ` and `v26 Δ` columns show each arm's before/after delta. The `vs 0` columns compare that delta with the zero-codec baseline.
 
 | arm | codecs | bundle KiB | v22 Δ | vs 0 | v26 Δ | vs 0 |
 |---|---|---|---|---|---|---|

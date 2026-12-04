@@ -12,7 +12,7 @@ Attribution uses the published 0.11.0 Wasm, 5,512,857 bytes and 11,688 functions
 | `#183` | 132,324 B | `<whatsapp_rust_bridge::wasm_client::JsEventHandler>::new::{closure#0}` |
 | `#3305` | 69,931 B | `<whatsapp_rust::handlers::notification::NotificationHandler as StanzaHandler>::handle::{closure#0}` |
 
-Before wasm-opt the largest function was 44,844 bytes. Single-reference inlining assembled the large bodies from generated decoders, serde calls and async poll functions. Splitting Rust functions into single-use helpers leaves them eligible to fold back into the caller.
+Before wasm-opt the largest function was 44,844 bytes. Single-reference inlining assembled the large bodies from generated decoders, serde calls and async poll functions. Waproto owns `#2102`, the bridge owns the event consumer `#183`, and core owns the notification handler `#3305`. These bodies are optimizer output. Splitting their Rust source into single-use helpers leaves wasm-opt free to fold the helpers back into the caller.
 
 | surviving root | own | + single-reference callees | closure | post-wasm-opt |
 |---|---|---|---|---|
@@ -43,7 +43,7 @@ Stubbing a body with `unreachable` preserves the index space. Fifteen runs per r
 
 ## Inlining sweep
 
-The sweep uses core `7c971c82`. All arms share one Cargo build and one wasm-bindgen output. Serial peaks use three runs. Parallel peaks and private-memory results are medians of fifteen runs.
+`-ocimfs` is shorthand for wasm-opt's `--one-caller-inline-max-function-size`. The value in each row is the cap used for that arm. The sweep uses core `7c971c82`. All arms share one Cargo build and one wasm-bindgen output. Serial peaks use three runs. Parallel peaks and private-memory results are medians of fifteen runs.
 
 | `-ocimfs` | functions | code bytes | largest body | zone, serial | zone, parallel | private |
 |---|---|---|---|---|---|---|
@@ -110,4 +110,4 @@ A repeat at 4,000 messages per second measured a 21.5 MiB reduction across three
 
 ## Release checks
 
-`bun run check:wasm-shape` caps the largest body at 110,000 bytes. `bun run check:size` checks package size. The inlining cap moves bytes between functions, so the two checks cover different regressions. Use `bun run measure:zone-peak` to inspect V8's compiler memory directly.
+`bun run check:wasm-shape` caps the largest body at 110,000 bytes. `bun run check:size` checks package size. Removing the inlining cap can leave total package bytes almost unchanged and still produce a much larger function. The shape check catches that regression. Use `bun run measure:zone-peak` to inspect V8's compiler memory directly.

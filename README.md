@@ -37,7 +37,9 @@ Persistent hosts implement `get`, `set`, `delete`, `commitPatch`, `commitSnapsho
 - `commitSnapshot(name, state, entries, maintainIndex)` shares the transaction or lock used by `commitPatch`. Replace the `mutation_mac` rows with the exact `name + ":"` prefix and write `state` to `sync_version[name]`. When `maintainIndex` is true, replace the same prefix in `meta[mutation_mac_keys]` in that transaction. Empty `entries` clear the collection's MAC rows and still write the version.
 - Token callbacks merge against the latest row and preserve the other timestamp and token fields. Timestamps are signed decimal i64 strings. Use a transaction, CAS or a lock shared by all writers of that device, including other adapters or processes.
 
-Resolve writes at the host's persistence boundary and propagate errors. The generated declarations specify the key and byte layouts.
+Resolve writes at the host's persistence boundary and propagate errors. App-state versions are the UTF-8 JSON bytes of `HashState`, passed through unchanged as `state`. MAC rows use `<name>:<hex index MAC>` as keys and raw value MAC bytes as values. The self-index stores a UTF-8 JSON array of those keys.
+
+Token rows use the JID as the key in `tc_token` and UTF-8 JSON with `token` as a byte array, `token_timestamp` as an integer and `sender_timestamp` as an integer or null. Preserve signed i64 precision when reading and writing the JSON. Update the JID list in `meta[tc_token_jids]` in the same transaction. See [the callback declarations and merge rules](codegen/src/storage.rs).
 
 ADV identity recovery requires complete, account-scoped `listKeys` with `capabilities.enumerate: true`, including historical records. Propagate scan errors. Recovery fails with a storage error when enumeration is unavailable. A successful partial result can leave stale state behind. The in-memory backend supports enumeration.
 
