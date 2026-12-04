@@ -518,6 +518,13 @@ export interface ClientPolicies {
    */
   additionalStaticMediaHosts?: readonly string[];
   /**
+   * Who announces the account's own `available` presence on connect and after
+   * the push name sync. `"automatic"` (the default) lets the core announce it;
+   * `"manual"` leaves every global presence to `sendPresence`. While a companion
+   * is available, the server holds back the phone's notifications.
+   */
+  presencePolicy?: "automatic" | "manual";
+  /**
    * Synchronously decide whether to accept a history-sync chunk.
     * Only the boolean true accepts. False permanently acknowledges the chunk
     * and prevents retry. Thrown errors and non-boolean results do the same,
@@ -2143,6 +2150,30 @@ fn parse_noise_cert_policy(
     }
 }
 
+fn parse_presence_policy(
+    policies: Option<&JsValue>,
+) -> Result<whatsapp_rust::PresencePolicy, crate::errors::BridgeError> {
+    use whatsapp_rust::PresencePolicy;
+    let Some(policies) = policies.filter(|value| !value.is_null() && !value.is_undefined()) else {
+        return Ok(PresencePolicy::Automatic);
+    };
+    let invalid = || {
+        crate::errors::invalid_arg(
+            "policies",
+            "policies.presencePolicy must be \"automatic\" or \"manual\"",
+        )
+    };
+    let value = js_sys::Reflect::get(policies, &"presencePolicy".into()).map_err(|_| invalid())?;
+    if value.is_null() || value.is_undefined() {
+        return Ok(PresencePolicy::Automatic);
+    }
+    match value.as_string().as_deref() {
+        Some("automatic") => Ok(PresencePolicy::Automatic),
+        Some("manual") => Ok(PresencePolicy::Manual),
+        _ => Err(invalid()),
+    }
+}
+
 /// Parse the optional pre-key upload batch size. The core clamps to the
 /// protocol-safe range at upload time, so we only reject inputs that can't be a
 /// valid count here (non-numeric / negative / fractional / beyond u32).
@@ -2311,6 +2342,7 @@ pub async fn create_whatsapp_client(
         crate::history_sync_admission::JsHistorySyncAdmission::from_policies(policies_js.as_ref())?;
     let additional_static_media_hosts =
         crate::history_sync_admission::static_media_hosts(policies_js.as_ref())?;
+    let presence_policy = parse_presence_policy(policies_js.as_ref())?;
 
     // The core owns runtime ports through Arc even on the local WASM executor.
     #[allow(clippy::arc_with_non_send_sync)]
@@ -2383,7 +2415,8 @@ pub async fn create_whatsapp_client(
         .with_transport_factory_arc(transport_factory)
         .with_http_client_arc(http_client)
         .with_cache_config(cache_config)
-        .with_noise_cert_policy(noise_cert_policy);
+        .with_noise_cert_policy(noise_cert_policy)
+        .with_presence_policy(presence_policy);
     let builder = if let Some(admission) = history_sync_admission {
         builder.with_history_sync_admission(admission)
     } else {
