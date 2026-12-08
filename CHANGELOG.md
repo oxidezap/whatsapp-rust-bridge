@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.28.0...v0.28.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** bump whatsapp-rust pin for richer call events ([#202](https://github.com/oxidezap/whatsapp-rust-bridge/issues/202)) ([6da397d](https://github.com/oxidezap/whatsapp-rust-bridge/commit/6da397d76c901f2c54eceba58157e0fa482cd808))
+
 ## [0.28.0](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.27.1...v0.28.0) (2026-12-04)
 
 
