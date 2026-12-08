@@ -18,7 +18,9 @@ import { packedContents } from "./pack";
 // The Node reader adds 1,160 bytes to the shared JS and declarations.
 // The protobuf runtime saves 15,706 bytes in a paired build, preserving the existing headroom.
 // SDK pin e5d59d2 measures 8,782,285 bytes in CI run 48067727132.
-const MAX_UNPACKED_BYTES = 8_782_285;
+// Enabling voip-control, so CallEndedElsewhere/MissedCall actually dispatch,
+// compiles the core call registry into the wasm and measures 8,993,084 bytes.
+const MAX_UNPACKED_BYTES = 8_993_084;
 
 const { files, unpackedSize: total } = packedContents();
 
