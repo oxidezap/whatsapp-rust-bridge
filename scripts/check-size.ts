@@ -20,8 +20,13 @@ import { packedContents } from "./pack";
 // SDK pin e5d59d2 measures 8,782,285 bytes in CI run 48067727132.
 // Enabling voip-control, so CallEndedElsewhere/MissedCall actually dispatch,
 // compiles the core call registry into the wasm and measures 8,993,096 bytes
-// in CI run 48091738661 (12 bytes over the local measurement).
-const MAX_UNPACKED_BYTES = 8_993_096;
+// in CI run 48091738661 (12 bytes over the local measurement). The budget
+// carries 64 KiB of headroom over that measurement: two builds of an
+// unchanged tree differ by tens of kilobytes (see release.yml, #62), and
+// this gate runs in CI and again in release/publish, so an exact-measurement
+// budget fails on rebuild variance alone. 64 KiB covers that variance while
+// staying under 0.75% of the package, so real growth still trips it.
+const MAX_UNPACKED_BYTES = 9_058_632;
 
 const { files, unpackedSize: total } = packedContents();
 
