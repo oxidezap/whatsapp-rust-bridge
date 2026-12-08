@@ -164,7 +164,8 @@ export type CallAction =
   | { type: "enc_rekey"; rekey: GroupCallEncRekey }
   | { type: "waiting_room_update"; room: WaitingRoom }
   | { type: "user_action"; call_id: string; call_creator: Jid; raised: boolean }
-  | { type: "screen_share"; call_id: string; call_creator: Jid; screen_share: ScreenShare };
+  | { type: "screen_share"; call_id: string; call_creator: Jid; screen_share: ScreenShare }
+  | { type: "mute_v2"; call_id: string; call_creator: Jid; muted: boolean };
 
 export interface CallAudioCodec {
   enc: string;
@@ -284,7 +285,7 @@ export type ChatLabelsSyncState =
   | { "Partial": { version: number | string } }
   | { "Synced": { version: number | string } };
 
-/** Consistent, per-device read view of custom chat labels and their memberships. */
+/** Consistent, per-device read view of chat labels and their memberships.  `Labels::view` / `AppSyncStore::read_chat_labels` populates this with custom user-created labels and their memberships; `Labels::view_all` / `AppSyncStore::read_all_chat_labels` populates it with every persisted definition and membership (including predefined, favorites, and system lists). */
 export interface ChatLabelsView {
   sync_state: ChatLabelsSyncState;
   labels: ChatLabel[];
@@ -712,6 +713,8 @@ export interface GroupCallEncRekey {
   key_generation: number;
   encryption_type: string;
   encryption_version: number;
+  /** The `<enc count>` the sender stamped: how many times this epoch was already re-sent after a retry receipt. Zero when absent. */
+  retry_count: number;
 }
 
 /** One user in an authoritative group-call roster. */
@@ -928,6 +931,10 @@ export interface IncomingCall {
   /** Server timestamp, absent on mid-call `enc_rekey` stanzas that omit `t`. Key rotation is ordered by its transaction id and does not need a date. */
   timestamp?: number | null;
   offline: boolean;
+  /** The `<offer>` carried `is_call_ended="1"`: the server's record of a call that has already ended, not a live one. WA Web routes it as stale and never rings it (`WAWebVoipIncomingOfferRoute`). */
+  call_ended: boolean;
+  /** Seconds the stanza waited in the server's offline queue: the `<call>` wrapper's `e` attribute. WA Web reads it as a time and names the parsed value `queuedMs` (`WAWebVoipCallOfferStanzaParser`); it is not a timestamp. `None` when absent, which WA Web treats as zero. */
+  queued_secs?: number | string | null;
   action: CallAction;
   /** Peer measurements retained as metadata, never as trusted transport destinations. */
   relay_latency?: RelayLatencyReport | null;
@@ -1183,7 +1190,7 @@ export interface MexResponse {
   errors?: MexGraphQLError[] | null;
 }
 
-/** A call that must NOT ring: surfaced instead of [`IncomingCall`] so a consumer cannot auto-accept it. Currently this is an offer the server replayed from the offline queue on reconnect (the `<call>` carried the `offline` attribute) -- the call is long dead (no relay, not connectable). Mirrors WA Web's `cancel_call` + `missed_call` path for `offerReceivedWhileOffline`. */
+/** A call that must NOT ring: surfaced instead of [`IncomingCall`] so a consumer cannot auto-accept it. This is an offer that sat in the server's offline queue for 30 s or more (the `<call>` `e` attribute) -- the call is long dead (no relay, not connectable) --, an offer already marked `is_call_ended="1"`, or a group `offer_notice` replayed from the offline queue. Mirrors WA Web's `cancel_call` + `missed_call` path for `offerReceivedWhileOffline`. */
 export interface MissedCall {
   from: Jid;
   /** The call id (from the `<offer>` action); distinct from the `<call>` stanza id. */
@@ -1193,7 +1200,7 @@ export interface MissedCall {
 }
 
 /** Why a call surfaced as missed rather than ringing. */
-export type MissedReason = "offline" | "remote";
+export type MissedReason = "offline" | "remote" | "ended";
 
 /** Registration context may contain credentials; its Debug representation is redacted. */
 export interface MobileSessionBinding {
