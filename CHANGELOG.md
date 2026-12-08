@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.2](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.28.1...v0.28.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** bump whatsapp-rust pin for the ADV bootstrap fix ([#205](https://github.com/oxidezap/whatsapp-rust-bridge/issues/205)) ([e6469b3](https://github.com/oxidezap/whatsapp-rust-bridge/commit/e6469b3655e1009b41ad9d5ebc7d54225d853108))
+
 ## [0.28.1](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.28.0...v0.28.1) (2026-12-08)
 
 
