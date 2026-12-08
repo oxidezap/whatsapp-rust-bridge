@@ -142,7 +142,14 @@ web-sys = { version = "0.3.107", features = [
     "WritableStream",
     "Window",
 ] }
-whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "e5d59d2199ff8ae348229058a3a33517dcffd880", default-features = false }
+# `voip-control` carries the call registry the core gates its terminal
+# call outcomes on: without it a ringing offer that another device rejects
+# never surfaces `call_ended_elsewhere` (nor `missed_call` on timeout), so a
+# consumer ringing on `incoming_call` has no typed signal to stop. The
+# feature pulls no media backend and no extra crates — it is the control
+# plane only, and starting media without an injected backend stays a typed
+# error in the core.
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "e5d59d2199ff8ae348229058a3a33517dcffd880", default-features = false, features = ["voip-control"] }
 
 # Runs the crate's `#[test]` unit tests on wasm32 in Node via
 # `wasm-pack test --node` — plain `cargo test` can't, because the crate only

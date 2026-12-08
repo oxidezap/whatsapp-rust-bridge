@@ -100,9 +100,9 @@ export interface BusinessNotification {
   jid?: Jid | null;
   hash?: string | null;
   verified_name?: VerifiedName | null;
-  product_ids: string[];
-  collection_ids: string[];
-  subscriptions: BusinessSubscription[];
+  product_ids?: string[];
+  collection_ids?: string[];
+  subscriptions?: BusinessSubscription[];
 }
 
 /** Business notification type based on child element. */
@@ -117,9 +117,9 @@ export interface BusinessStatusUpdate {
   target_jid?: Jid | null;
   hash?: string | null;
   verified_name?: string | null;
-  product_ids: string[];
-  collection_ids: string[];
-  subscriptions: BusinessSubscription[];
+  product_ids?: string[];
+  collection_ids?: string[];
+  subscriptions?: BusinessSubscription[];
 }
 
 /** Business subscription information (SMB features). */
@@ -932,7 +932,7 @@ export interface IncomingCall {
   timestamp?: number | null;
   offline: boolean;
   /** The `<offer>` carried `is_call_ended="1"`: the server's record of a call that has already ended, not a live one. WA Web routes it as stale and never rings it (`WAWebVoipIncomingOfferRoute`). */
-  call_ended: boolean;
+  call_ended?: boolean;
   /** Seconds the stanza waited in the server's offline queue: the `<call>` wrapper's `e` attribute. WA Web reads it as a time and names the parsed value `queuedMs` (`WAWebVoipCallOfferStanzaParser`); it is not a timestamp. `None` when absent, which WA Web treats as zero. */
   queued_secs?: number | string | null;
   action: CallAction;
@@ -1129,7 +1129,7 @@ export interface MessageInfo {
   /** Raw parsed envelope `peer_recipient_pn`. For a valid self-synced LID DM, `source.recipient_alt` associates this PN with the explicit peer. This field alone does not establish an identity pair or change routing. */
   peer_recipient_pn?: Jid | null;
   /** Broadcast-contact-list recipients from `<participants><to jid>` on an incoming broadcast/status stanza. Populated only for broadcasts; used to validate a `deviceSentMessage.phash` (WA Web `validateBclHash`). Empty otherwise. */
-  bcl_participants: Jid[];
+  bcl_participants?: Jid[];
 }
 
 /** A label was associated with or removed from a single message on a linked device (`label_message`). `action.labeled == Some(true)` means the label was added. */
@@ -1210,7 +1210,7 @@ export interface MobileSessionBinding {
   platform: StoredMobilePlatform;
   role: StoredMobileRole;
   companion_installation?: Uint8Array | null;
-  companion_bootstrap_complete: boolean;
+  companion_bootstrap_complete?: boolean;
   registration_context: Uint8Array;
   registration_checkpoint?: Uint8Array | null;
   primary_state?: Uint8Array | null;

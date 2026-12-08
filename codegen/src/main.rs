@@ -773,6 +773,14 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                     })
                                 })
                                 .unwrap_or_else(|| rust_type_to_ts(&f.ty));
+                            // `skip_serializing_if` omits the key entirely for
+                            // the skipped value, so in JS the field is absent
+                            // (`undefined`), not present with a default. The
+                            // declaration has to say optional even when the
+                            // Rust type is not an `Option` (e.g. a `bool`
+                            // skipped when false).
+                            let optional =
+                                optional || serde_has_flag(&f.attrs, "skip_serializing_if");
                             let serde_name = get_serde_rename(f);
                             TsField {
                                 name: serde_name.unwrap_or_else(|| {
@@ -1042,6 +1050,10 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                         .map(|f| {
                                             let fname = f.ident.as_ref().unwrap().to_string();
                                             let (ts, opt) = rust_type_to_ts(&f.ty);
+                                            // Same absence rule as struct fields:
+                                            // a skipped value omits the key.
+                                            let opt = opt
+                                                || serde_has_flag(&f.attrs, "skip_serializing_if");
                                             TsField {
                                                 name: get_serde_rename(f).unwrap_or_else(|| {
                                                     apply_rename_rule(
@@ -2208,6 +2220,26 @@ mod tests {
             "Payload",
         );
         assert!(generated.contains("blob: Uint8Array;"), "{generated}");
+    }
+
+    /// `skip_serializing_if` omits the key for the skipped value, so a
+    /// non-`Option` field is still absent in JS for that value. Declaring it
+    /// required told consumers a `false` flag is always there to read.
+    #[test]
+    fn a_skip_serializing_if_field_is_optional() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            pub struct IncomingCall {
+                pub offline: bool,
+                #[serde(skip_serializing_if = "std::ops::Not::not")]
+                pub call_ended: bool,
+            }
+        "#,
+            "IncomingCall",
+        );
+        assert!(generated.contains("offline: boolean;"), "{generated}");
+        assert!(generated.contains("call_ended?: boolean;"), "{generated}");
     }
 
     /// `PairSuccess` / `PairError` cross the boundary hand-built, with
