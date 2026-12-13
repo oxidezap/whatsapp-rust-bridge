@@ -778,27 +778,14 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                         .map(|f| {
                             let field_name =
                                 f.ident.as_ref().unwrap().to_string().replace("r#", "");
-                            let (ts_type, optional) = timestamp_module_type(f)
-                                .or_else(|| serialize_with_type(f))
-                                .or_else(|| boundary_stringified_jid(&name, f))
-                                .or_else(|| boundary_identity_key(&name, f))
-                                .or_else(|| {
-                                    (name == "CompanionCodeRequest"
-                                        && field_name == "timeout"
-                                        && matches!(&f.ty, Type::Path(ty) if ty.path.segments.last().is_some_and(|segment| segment.ident == "Duration")))
-                                    .then(|| {
-                                        ("{ secs: number | string; nanos: number }".into(), false)
-                                    })
-                                })
-                                .unwrap_or_else(|| {
-                                    field_type_to_ts(
-                                        &f.ty,
-                                        &private_enums,
-                                        &mut Vec::new(),
-                                        &generics,
-                                        &[],
-                                    )
-                                });
+                            let (ts_type, optional) = lowering_field_type(
+                                f,
+                                &name,
+                                &private_enums,
+                                &mut Vec::new(),
+                                &generics,
+                                &[],
+                            );
                             // `skip_serializing_if` omits the key entirely for
                             // the skipped value, so in JS the field is absent
                             // (`undefined`), not present with a default. The
@@ -1169,6 +1156,7 @@ fn type_parameters(generics: &syn::Generics) -> Vec<String> {
 
 fn tuple_fields_to_ts(
     fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>,
+    container: &str,
     private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
     resolving: &mut Vec<String>,
     generics: &[String],
@@ -1176,7 +1164,17 @@ fn tuple_fields_to_ts(
 ) -> String {
     let fields = fields
         .iter()
-        .map(|field| field_type_to_ts(&field.ty, private_enums, resolving, generics, capture).0)
+        .map(|field| {
+            lowering_field_type(
+                field,
+                container,
+                private_enums,
+                resolving,
+                generics,
+                capture,
+            )
+            .0
+        })
         .collect::<Vec<_>>();
     format!("[{}]", fields.join(", "))
 }
@@ -1192,6 +1190,7 @@ fn serde_enum_variants(
     representation: &EnumRepresentation,
     capture: &[String],
 ) -> Vec<TsEnumVariant> {
+    let container = e.ident.unraw().to_string();
     e.variants
         .iter()
         .filter(|variant| !has_serde_skip(&variant.attrs))
@@ -1199,6 +1198,33 @@ fn serde_enum_variants(
             let vname = v.ident.unraw().to_string();
             let wire = get_serde_rename_variant(v)
                 .unwrap_or_else(|| apply_rename_rule(&vname, serde.rename_all.as_deref()));
+            // A serializer override on the variant itself guards its
+            // payloads the same way a field-level one does, but only when
+            // a payload would actually inline a private enum.
+            if serde_keys(&v.attrs)
+                .iter()
+                .any(|key| key == "serialize_with" || key == "with")
+            {
+                let inlined = match &v.fields {
+                    Fields::Unit => None,
+                    Fields::Unnamed(unnamed) => unnamed.unnamed.iter().find_map(|field| {
+                        expandable_private_enum(&field.ty, private_enums, resolving, generics)
+                            .map(|(_, name)| name)
+                    }),
+                    Fields::Named(named) => named.named.iter().find_map(|field| {
+                        expandable_private_enum(&field.ty, private_enums, resolving, generics)
+                            .map(|(_, name)| name)
+                    }),
+                };
+                if let Some(detail) = inlined {
+                    panic!(
+                        "private enum `{detail}` would be inlined for variant \
+                         `{vname}` in `{container}`, but the variant is serialized \
+                         through a custom serializer (serialize_with/with), whose \
+                         output this expansion cannot describe"
+                    );
+                }
+            }
             match &v.fields {
                 Fields::Unit => TsEnumVariant::Unit { name: vname, wire },
                 Fields::Unnamed(unnamed) => {
@@ -1220,8 +1246,9 @@ fn serde_enum_variants(
                         );
                     }
                     if unnamed.unnamed.len() == 1 {
-                        let (ts, _) = field_type_to_ts(
-                            &unnamed.unnamed[0].ty,
+                        let (ts, _) = lowering_field_type(
+                            &unnamed.unnamed[0],
+                            &container,
                             private_enums,
                             resolving,
                             generics,
@@ -1238,6 +1265,7 @@ fn serde_enum_variants(
                             wire,
                             inner: tuple_fields_to_ts(
                                 &unnamed.unnamed,
+                                &container,
                                 private_enums,
                                 resolving,
                                 generics,
@@ -1253,8 +1281,9 @@ fn serde_enum_variants(
                         .filter(|field| !has_serde_skip(&field.attrs))
                         .map(|f| {
                             let fname = f.ident.as_ref().unwrap().unraw().to_string();
-                            let (ts, opt) = field_type_to_ts(
-                                &f.ty,
+                            let (ts, opt) = lowering_field_type(
+                                f,
+                                &container,
                                 private_enums,
                                 resolving,
                                 generics,
@@ -2138,6 +2167,99 @@ fn resolve_type_alias(name: &str, capture: &[String]) -> Option<(String, bool)> 
         stack.borrow_mut().pop();
         Some(resolved)
     })
+}
+
+/// Serde attribute keys on a field, read structurally. Values are not
+/// keys: `rename = "flatten"` names a field, it does not flatten it.
+fn serde_keys(attrs: &[Attribute]) -> Vec<String> {
+    let mut keys = Vec::new();
+    for attr in attrs
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("serde"))
+    {
+        let metas = attr
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .unwrap_or_else(|error| {
+                panic!("cannot parse the serde attribute `#[serde(...)]`: {error}")
+            });
+        for meta in &metas {
+            if let Some(last) = meta.path().segments.last() {
+                keys.push(last.ident.to_string());
+            }
+        }
+    }
+    keys
+}
+
+/// The one lowering path for a struct field or a Serde variant field.
+/// Known serializer mappings and the struct boundary mappings run first,
+/// so a field they describe never reaches private expansion. A field that
+/// would inline a private enum is rejected before expansion when it
+/// carries a custom serializer or is never serialized, and flattening is
+/// rejected outright rather than emitted as a nested field.
+fn lowering_field_type(
+    field: &syn::Field,
+    container: &str,
+    private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
+    resolving: &mut Vec<String>,
+    generics: &[String],
+    capture: &[String],
+) -> (String, bool) {
+    let field_name = field
+        .ident
+        .as_ref()
+        .map(|ident| ident.unraw().to_string())
+        .unwrap_or_else(|| "_".to_string());
+    let keys = serde_keys(&field.attrs);
+    if keys.iter().any(|key| key == "flatten") {
+        panic!(
+            "`{container}` field `{field_name}` uses #[serde(flatten)], which this \
+             generator does not support: flattening merges its fields into the \
+             parent object instead of nesting them"
+        );
+    }
+    if let Some(mapped) = timestamp_module_type(field) {
+        return mapped;
+    }
+    if let Some(mapped) = serialize_with_type(field) {
+        return mapped;
+    }
+    if let Some(mapped) = boundary_stringified_jid(container, field) {
+        return mapped;
+    }
+    if let Some(mapped) = boundary_identity_key(container, field) {
+        return mapped;
+    }
+    if container == "CompanionCodeRequest"
+        && field_name == "timeout"
+        && matches!(&field.ty, Type::Path(ty) if ty.path.segments.last().is_some_and(|segment| segment.ident == "Duration"))
+    {
+        return ("{ secs: number | string; nanos: number }".into(), false);
+    }
+    if let Some((_, name)) = expandable_private_enum(&field.ty, private_enums, resolving, generics)
+    {
+        if keys
+            .iter()
+            .any(|key| key == "serialize_with" || key == "with")
+        {
+            panic!(
+                "private enum `{name}` would be inlined for field `{field_name}` in \
+                 `{container}`, but the field is serialized through a custom \
+                 serializer (serialize_with/with), whose output this expansion \
+                 cannot describe"
+            );
+        }
+        if keys.iter().any(|key| key == "skip_serializing") {
+            panic!(
+                "private enum `{name}` would be inlined for field `{field_name}` in \
+                 `{container}`, but the field is marked skip_serializing, so it \
+                 never crosses the boundary"
+            );
+        }
+    }
+    field_type_to_ts(&field.ty, private_enums, resolving, generics, capture)
 }
 
 /// The private enum a bare field type would expand to, with its name, or
@@ -3448,6 +3570,265 @@ mod tests {
             string_holder.contains("detail: { \"V\": string };"),
             "{string_holder}"
         );
+    }
+
+    /// A custom serializer on a variant field emits its own shape, so a
+    /// private payload under one must not inline the enum's shape.
+    #[test]
+    #[should_panic(expected = "cannot name")]
+    fn a_private_named_variant_payload_under_a_custom_serializer_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub enum OuterUnderTest {
+                Named {
+                    #[serde(serialize_with = "custom::thing")]
+                    detail: DetailUnderTest,
+                },
+            }
+        "#,
+            "OuterUnderTest",
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot name")]
+    fn a_private_tuple_variant_payload_under_a_custom_serializer_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub enum OuterUnderTest {
+                Wrap(#[serde(serialize_with = "custom::thing")] DetailUnderTest),
+            }
+        "#,
+            "OuterUnderTest",
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "custom serializer")]
+    fn a_private_struct_field_under_a_with_module_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest {
+                #[serde(with = "custom::module")]
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    /// Variant fields take the same serializer mappings struct fields take.
+    #[test]
+    fn variant_fields_use_the_struct_serializer_mappings() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            pub enum OuterUnderTest {
+                Timed {
+                    #[serde(serialize_with = "crate::time::serialize_duration")]
+                    lasted: Duration,
+                    #[serde(with = "chrono::serde::ts_seconds")]
+                    at: DateTime<Utc>,
+                },
+            }
+        "#,
+            "OuterUnderTest",
+        );
+        assert!(
+            generated.contains("lasted: [number, number]"),
+            "{generated}"
+        );
+        assert!(generated.contains("at: number"), "{generated}");
+    }
+
+    #[test]
+    #[should_panic(expected = "flatten")]
+    fn a_flattened_private_field_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest {
+                #[serde(flatten)]
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "skip_serializing")]
+    fn a_skipped_serializing_private_field_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest {
+                #[serde(skip_serializing)]
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    /// Serde keys are matched structurally: a field named flatten, a rename
+    /// to flatten, a deserialize-only override, and a conditional skip are
+    /// none of them a flatten or a custom serializer.
+    #[test]
+    fn flatten_lookalikes_do_not_reject_or_expand_wrongly() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest {
+                pub flatten: String,
+                #[serde(rename = "flatten")]
+                pub other: String,
+                #[serde(deserialize_with = "custom::de")]
+                pub detail: DetailUnderTest,
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub maybe_detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+        assert!(generated.contains("flatten: string;"), "{generated}");
+        assert!(
+            generated.contains("detail: { \"V\": number };"),
+            "{generated}"
+        );
+        assert!(
+            generated.contains("maybe_detail?: { \"V\": number };"),
+            "{generated}"
+        );
+    }
+
+    /// A nested serde list must not stop key parsing: the flatten after it
+    /// is still a flatten.
+    #[test]
+    #[should_panic(expected = "flatten")]
+    fn a_flatten_after_a_nested_serde_list_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest {
+                #[serde(rename(serialize = "renamed"), flatten)]
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    #[test]
+    fn serde_keys_read_through_nested_lists_structurally() {
+        let item: syn::ItemStruct = syn::parse_str(
+            r#"struct S { #[serde(rename(serialize = "renamed"), flatten, skip_serializing_if = "Option::is_none")] pub detail: u32 }"#,
+        )
+        .unwrap();
+        let Fields::Named(named) = &item.fields else {
+            panic!("fixture struct has named fields");
+        };
+        assert_eq!(
+            serde_keys(&named.named[0].attrs),
+            ["rename", "flatten", "skip_serializing_if"]
+        );
+    }
+
+    /// A serializer override on the variant itself guards its payloads the
+    /// same way a field-level one does.
+    #[test]
+    #[should_panic(expected = "custom serializer")]
+    fn a_variant_level_serializer_over_a_private_payload_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub enum OuterUnderTest {
+                #[serde(serialize_with = "write_text")]
+                Wrap(DetailUnderTest),
+            }
+        "#,
+            "OuterUnderTest",
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "custom serializer")]
+    fn a_variant_level_with_module_over_a_private_named_payload_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            pub enum OuterUnderTest {
+                #[serde(with = "custom::module")]
+                Wrap { detail: DetailUnderTest },
+            }
+        "#,
+            "OuterUnderTest",
+        );
+    }
+
+    /// The variant-level guard fires only when a payload would inline. A
+    /// public payload under the same override keeps its existing shape.
+    #[test]
+    fn a_variant_level_serializer_without_inlining_is_left_alone() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            pub enum OuterUnderTest {
+                #[serde(serialize_with = "write_text")]
+                Wrap(String),
+            }
+        "#,
+            "OuterUnderTest",
+        );
+        assert!(generated.contains("{ \"Wrap\": string }"), "{generated}");
     }
 
     #[test]
