@@ -336,6 +336,7 @@ bridge_events! {
         LabelSublistUpdate       => "label_sublist_update"           => "LabelSublistUpdate",
         ScheduledMessageRevealed => "scheduled_message_revealed"     => "ScheduledMessageRevealed",
         ScheduledMessagePosted   => "scheduled_message_posted"       => "ScheduledMessagePosted",
+        ChatThemeUpdate          => "chat_theme_update"              => "ChatThemeUpdate",
     }
     // Events carrying a protobuf field beside their own. That field crosses in
     // the protobufjs shape its declaration names, keeping an explicit `false` or
@@ -365,6 +366,7 @@ bridge_events! {
         FavoritesUpdate                => "favorites_update"                => "FavoritesUpdate" => action,
         StatusPrivacyUpdate            => "status_privacy_update"           => "StatusPrivacyUpdate" => action,
         UnarchiveChatsSettingUpdate    => "unarchive_chats_setting_update"  => "UnarchiveChatsSettingUpdate" => action,
+        NoteEditUpdate                 => "note_edit_update"                => "NoteEditUpdate" => action,
     }
     special {
         // Variant                     => "js_name"                         => "TsDataType"
@@ -4414,16 +4416,17 @@ mod dispatched_event_tests {
         AppStateSyncFailed, ArchiveUpdate, CallLogSync, ClientExpirationChanged, ContactRemoved,
         ContactUpdate, DecryptFailMode, DisableLinkPreviewsUpdate, LockChatUpdate,
         FullHistorySyncOnDemandResponse, MessageLabelAssociationUpdate, MuteUpdate,
-        PairingCodeError, PairingQrCodesExhausted, PinUpdate, QuickReplyUpdate,
-        ScheduledMessagePosted, ScheduledMessageRevealed, UnavailableType, UndecryptableMessage,
+        ChatThemeUpdate, NoteEditUpdate, PairingCodeError, PairingQrCodesExhausted, PinUpdate,
+        QuickReplyUpdate, ScheduledMessagePosted, ScheduledMessageRevealed, UnavailableType,
+        UndecryptableMessage,
     };
     use whatsapp_rust::wacore::types::message::{
         EncMediaType, MessageInfo, PollType, StanzaMessageType,
     };
     use whatsapp_rust::waproto::whatsapp::sync_action_value::{
         ArchiveChatAction, ContactAction, LabelAssociationAction, LockChatAction, MuteAction,
-        PinAction, PrivacySettingDisableLinkPreviewsAction, QuickReplyAction, SyncActionMessage,
-        SyncActionMessageRange,
+        NoteEditAction, PinAction, PrivacySettingDisableLinkPreviewsAction, QuickReplyAction,
+        SyncActionMessage, SyncActionMessageRange,
     };
     use whatsapp_rust::waproto::whatsapp::message::peer_data_operation_request_response_message::peer_data_operation_result::FullHistorySyncOnDemandResponseCode;
     use whatsapp_rust::waproto::whatsapp::{CallLogRecord, MessageKey};
@@ -4936,6 +4939,79 @@ mod dispatched_event_tests {
         // so it stays absent rather than arriving as an empty array.
         assert!(field(&action, "keywords").is_undefined());
         assert!(field(&action, "associatedLabelIds").is_undefined());
+    }
+
+    #[test]
+    async fn a_chat_theme_update_carries_the_theme_and_omits_absent_halves() {
+        use whatsapp_rust::wacore::types::chat_theme::ChatTheme;
+
+        let (name, data) = deliver(Event::ChatThemeUpdate(Box::new(
+            ChatThemeUpdate::builder()
+                .chat(jid("100@s.whatsapp.net"))
+                .sender(jid("101@s.whatsapp.net"))
+                .message_id("MSG-1".into())
+                .timestamp(timestamp())
+                .clear_theme(false)
+                .maybe_theme(Some(ChatTheme::color_scheme("Royal-Blue@Tonal")))
+                .is_from_me(false)
+                .build(),
+        )))
+        .await;
+
+        assert_eq!(name, "chat_theme_update");
+        assert_eq!(
+            field(&field(&data, "chat"), "user").as_string().as_deref(),
+            Some("100")
+        );
+        assert_eq!(
+            field(&data, "message_id").as_string().as_deref(),
+            Some("MSG-1")
+        );
+        assert_eq!(field(&data, "timestamp").as_f64(), Some(1_700_000_000.0));
+        assert_eq!(field(&data, "clear_theme").as_bool(), Some(false));
+        assert_eq!(field(&data, "is_from_me").as_bool(), Some(false));
+        let theme = field(&data, "theme");
+        assert_eq!(
+            field(&theme, "color_scheme_id").as_string().as_deref(),
+            Some("Royal-Blue@Tonal")
+        );
+        assert!(field(&theme, "wallpaper").is_undefined());
+        assert!(field(&data, "setting_timestamp_ms").is_undefined());
+    }
+
+    #[test]
+    async fn a_note_edit_update_carries_the_note_action_in_proto_shape() {
+        let (name, data) = deliver(Event::NoteEditUpdate(
+            NoteEditUpdate::builder()
+                .id("NOTE-1".to_owned())
+                .timestamp(timestamp())
+                .action(Box::new({
+                    let mut __fixture = NoteEditAction::default();
+                    __fixture.chat_jid = Some("100@s.whatsapp.net".to_owned());
+                    __fixture.deleted = Some(true);
+                    __fixture.unstructured_content = Some("remember this".to_owned());
+                    __fixture
+                }))
+                .from_full_sync(false)
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "note_edit_update");
+        assert_eq!(field(&data, "id").as_string().as_deref(), Some("NOTE-1"));
+        assert_eq!(field(&data, "from_full_sync").as_bool(), Some(false));
+        assert!(field(&data, "action_timestamp").is_undefined());
+        let action = field(&data, "action");
+        assert_eq!(
+            field(&action, "chatJid").as_string().as_deref(),
+            Some("100@s.whatsapp.net")
+        );
+        assert_eq!(field(&action, "deleted").as_bool(), Some(true));
+        assert_eq!(
+            field(&action, "unstructuredContent").as_string().as_deref(),
+            Some("remember this")
+        );
+        assert!(field(&action, "createdAt").is_undefined());
     }
 
     #[test]

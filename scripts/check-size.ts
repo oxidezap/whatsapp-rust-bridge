@@ -26,7 +26,12 @@ import { packedContents } from "./pack";
 // this gate runs in CI and again in release/publish, so an exact-measurement
 // budget fails on rebuild variance alone. 64 KiB covers that variance while
 // staying under 0.75% of the package, so real growth still trips it.
-const MAX_UNPACKED_BYTES = 9_058_632;
+// SDK pin f94f5012 measures 9,019,154 bytes locally (wasm 6,937,536).
+// SDK pin f8ec5acd measures 9,447,126 bytes locally (wasm 7,356,528),
+// a WASM increase of 418,992 bytes across the SDK update. The budget
+// keeps the same 65,536 bytes of headroom for rebuild variance above
+// the measured package size.
+const MAX_UNPACKED_BYTES = 9_512_662;
 
 const { files, unpackedSize: total } = packedContents();
 

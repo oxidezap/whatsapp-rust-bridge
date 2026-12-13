@@ -564,15 +564,19 @@ fn render_inline_fields(fields: &[TsField]) -> String {
 }
 
 fn render_enum_variant(variant: &TsEnumVariant, representation: &EnumRepresentation) -> String {
+    format!("  | {}", render_enum_variant_inner(variant, representation))
+}
+
+fn render_enum_variant_inner(
+    variant: &TsEnumVariant,
+    representation: &EnumRepresentation,
+) -> String {
     if matches!(variant, TsEnumVariant::Fallback) {
         return match representation {
             EnumRepresentation::Internal { tag } | EnumRepresentation::Adjacent { tag, .. } => {
-                format!(
-                    "  | {{ {}: string; tag: string }}",
-                    render_property_name(tag)
-                )
+                format!("{{ {}: string; tag: string }}", render_property_name(tag))
             }
-            EnumRepresentation::External | EnumRepresentation::Untagged => "  | string".to_string(),
+            EnumRepresentation::External | EnumRepresentation::Untagged => "string".to_string(),
         };
     }
 
@@ -589,16 +593,16 @@ fn render_enum_variant(variant: &TsEnumVariant, representation: &EnumRepresentat
         EnumRepresentation::Internal { tag } => {
             let tag = render_property_name(tag);
             match variant {
-                TsEnumVariant::Unit { .. } => format!("  | {{ {tag}: {literal} }}"),
+                TsEnumVariant::Unit { .. } => format!("{{ {tag}: {literal} }}"),
                 TsEnumVariant::Tuple { inner, .. } => {
-                    format!("  | {{ {tag}: {literal}; data: {inner} }}")
+                    format!("{{ {tag}: {literal}; data: {inner} }}")
                 }
                 TsEnumVariant::Struct { fields, .. } => {
                     let fields = render_inline_fields(fields);
                     if fields.is_empty() {
-                        format!("  | {{ {tag}: {literal} }}")
+                        format!("{{ {tag}: {literal} }}")
                     } else {
-                        format!("  | {{ {tag}: {literal}; {fields} }}")
+                        format!("{{ {tag}: {literal}; {fields} }}")
                     }
                 }
                 TsEnumVariant::Fallback => unreachable!(),
@@ -608,33 +612,33 @@ fn render_enum_variant(variant: &TsEnumVariant, representation: &EnumRepresentat
             let tag = render_property_name(tag);
             let content = render_property_name(content);
             match variant {
-                TsEnumVariant::Unit { .. } => format!("  | {{ {tag}: {literal} }}"),
+                TsEnumVariant::Unit { .. } => format!("{{ {tag}: {literal} }}"),
                 TsEnumVariant::Tuple { inner, .. } => {
-                    format!("  | {{ {tag}: {literal}; {content}: {inner} }}")
+                    format!("{{ {tag}: {literal}; {content}: {inner} }}")
                 }
                 TsEnumVariant::Struct { fields, .. } => {
                     let fields = render_inline_fields(fields);
-                    format!("  | {{ {tag}: {literal}; {content}: {{ {fields} }} }}")
+                    format!("{{ {tag}: {literal}; {content}: {{ {fields} }} }}")
                 }
                 TsEnumVariant::Fallback => unreachable!(),
             }
         }
         EnumRepresentation::External => match variant {
-            TsEnumVariant::Unit { .. } => format!("  | {literal}"),
+            TsEnumVariant::Unit { .. } => literal.to_string(),
             TsEnumVariant::Tuple { inner, .. } => {
-                format!("  | {{ {literal}: {inner} }}")
+                format!("{{ {literal}: {inner} }}")
             }
             TsEnumVariant::Struct { fields, .. } => {
                 let fields = render_inline_fields(fields);
-                format!("  | {{ {literal}: {{ {fields} }} }}")
+                format!("{{ {literal}: {{ {fields} }} }}")
             }
             TsEnumVariant::Fallback => unreachable!(),
         },
         EnumRepresentation::Untagged => match variant {
-            TsEnumVariant::Unit { .. } => "  | null".to_string(),
-            TsEnumVariant::Tuple { inner, .. } => format!("  | {inner}"),
+            TsEnumVariant::Unit { .. } => "null".to_string(),
+            TsEnumVariant::Tuple { inner, .. } => inner.to_string(),
             TsEnumVariant::Struct { fields, .. } => {
-                format!("  | {{ {} }}", render_inline_fields(fields))
+                format!("{{ {} }}", render_inline_fields(fields))
             }
             TsEnumVariant::Fallback => unreachable!(),
         },
@@ -694,6 +698,19 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
         .iter()
         .filter_map(|item| match item {
             Item::Struct(s) => Some((s.ident.to_string(), s)),
+            _ => None,
+        })
+        .collect();
+
+    // Private enums in this file only, for the same reason as shadows: a
+    // public type here can name one in a field, and its serde shape crosses
+    // with the field even though no declaration is emitted for the enum.
+    // A name from another file never resolves through this map.
+    let private_enums: std::collections::HashMap<String, &syn::ItemEnum> = file
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Enum(e) if !is_pub(&e.vis) => Some((e.ident.to_string(), e)),
             _ => None,
         })
         .collect();
@@ -772,7 +789,9 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                         ("{ secs: number | string; nanos: number }".into(), false)
                                     })
                                 })
-                                .unwrap_or_else(|| rust_type_to_ts(&f.ty));
+                                .unwrap_or_else(|| {
+                                    field_type_to_ts(&f.ty, &private_enums, &mut Vec::new())
+                                });
                             // `skip_serializing_if` omits the key entirely for
                             // the skipped value, so in JS the field is absent
                             // (`undefined`), not present with a default. The
@@ -1015,67 +1034,7 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                     );
                 } else {
                     // Tagged enum (serde-derived, no WireEnum)
-                    let variants: Vec<TsEnumVariant> = e
-                        .variants
-                        .iter()
-                        .filter(|variant| !has_serde_skip(&variant.attrs))
-                        .map(|v| {
-                            let vname = v.ident.to_string();
-                            let wire = get_serde_rename_variant(v).unwrap_or_else(|| {
-                                apply_rename_rule(&vname, serde.rename_all.as_deref())
-                            });
-                            match &v.fields {
-                                Fields::Unit => TsEnumVariant::Unit { name: vname, wire },
-                                Fields::Unnamed(unnamed) => {
-                                    if unnamed.unnamed.len() == 1 {
-                                        let (ts, _) = rust_type_to_ts(&unnamed.unnamed[0].ty);
-                                        TsEnumVariant::Tuple {
-                                            name: vname,
-                                            wire,
-                                            inner: ts,
-                                        }
-                                    } else {
-                                        TsEnumVariant::Tuple {
-                                            name: vname,
-                                            wire,
-                                            inner: tuple_fields_to_ts(&unnamed.unnamed),
-                                        }
-                                    }
-                                }
-                                Fields::Named(named) => {
-                                    let fields: Vec<TsField> = named
-                                        .named
-                                        .iter()
-                                        .filter(|field| !has_serde_skip(&field.attrs))
-                                        .map(|f| {
-                                            let fname = f.ident.as_ref().unwrap().to_string();
-                                            let (ts, opt) = rust_type_to_ts(&f.ty);
-                                            // Same absence rule as struct fields:
-                                            // a skipped value omits the key.
-                                            let opt = opt
-                                                || serde_has_flag(&f.attrs, "skip_serializing_if");
-                                            TsField {
-                                                name: get_serde_rename(f).unwrap_or_else(|| {
-                                                    apply_rename_rule(
-                                                        &fname,
-                                                        serde.rename_all_fields.as_deref(),
-                                                    )
-                                                }),
-                                                ts_type: ts,
-                                                optional: opt,
-                                                doc: extract_doc(&f.attrs),
-                                            }
-                                        })
-                                        .collect();
-                                    TsEnumVariant::Struct {
-                                        name: vname,
-                                        wire,
-                                        fields,
-                                    }
-                                }
-                            }
-                        })
-                        .collect();
+                    let variants = serde_enum_variants(e, &serde, &private_enums, &mut Vec::new());
                     types.insert(
                         name,
                         TsTypeDef::Enum {
@@ -1192,12 +1151,82 @@ fn type_parameters(generics: &syn::Generics) -> Vec<String> {
     parameters
 }
 
-fn tuple_fields_to_ts(fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>) -> String {
+fn tuple_fields_to_ts(
+    fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>,
+    private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
+    resolving: &mut Vec<String>,
+) -> String {
     let fields = fields
         .iter()
-        .map(|field| rust_type_to_ts(&field.ty).0)
+        .map(|field| field_type_to_ts(&field.ty, private_enums, resolving).0)
         .collect::<Vec<_>>();
     format!("[{}]", fields.join(", "))
+}
+
+/// The variant conversion the serde enum branch and private enum expansion
+/// share, so both describe the same variant the same way.
+fn serde_enum_variants(
+    e: &syn::ItemEnum,
+    serde: &SerdeContainer,
+    private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
+    resolving: &mut Vec<String>,
+) -> Vec<TsEnumVariant> {
+    e.variants
+        .iter()
+        .filter(|variant| !has_serde_skip(&variant.attrs))
+        .map(|v| {
+            let vname = v.ident.to_string();
+            let wire = get_serde_rename_variant(v)
+                .unwrap_or_else(|| apply_rename_rule(&vname, serde.rename_all.as_deref()));
+            match &v.fields {
+                Fields::Unit => TsEnumVariant::Unit { name: vname, wire },
+                Fields::Unnamed(unnamed) => {
+                    if unnamed.unnamed.len() == 1 {
+                        let (ts, _) =
+                            field_type_to_ts(&unnamed.unnamed[0].ty, private_enums, resolving);
+                        TsEnumVariant::Tuple {
+                            name: vname,
+                            wire,
+                            inner: ts,
+                        }
+                    } else {
+                        TsEnumVariant::Tuple {
+                            name: vname,
+                            wire,
+                            inner: tuple_fields_to_ts(&unnamed.unnamed, private_enums, resolving),
+                        }
+                    }
+                }
+                Fields::Named(named) => {
+                    let fields: Vec<TsField> = named
+                        .named
+                        .iter()
+                        .filter(|field| !has_serde_skip(&field.attrs))
+                        .map(|f| {
+                            let fname = f.ident.as_ref().unwrap().to_string();
+                            let (ts, opt) = field_type_to_ts(&f.ty, private_enums, resolving);
+                            // Same absence rule as struct fields:
+                            // a skipped value omits the key.
+                            let opt = opt || serde_has_flag(&f.attrs, "skip_serializing_if");
+                            TsField {
+                                name: get_serde_rename(f).unwrap_or_else(|| {
+                                    apply_rename_rule(&fname, serde.rename_all_fields.as_deref())
+                                }),
+                                ts_type: ts,
+                                optional: opt,
+                                doc: extract_doc(&f.attrs),
+                            }
+                        })
+                        .collect();
+                    TsEnumVariant::Struct {
+                        name: vname,
+                        wire,
+                        fields,
+                    }
+                }
+            }
+        })
+        .collect()
 }
 
 fn apply_rename_rule(value: &str, rule: Option<&str>) -> String {
@@ -2023,6 +2052,106 @@ fn resolve_type_alias(name: &str) -> Option<(String, bool)> {
     })
 }
 
+/// A field type in the file being parsed. A bare name for a private enum
+/// declared in the same file expands to its serde shape, because that shape
+/// crosses with the field and no declaration is emitted for the enum. A
+/// qualified path or a wrapped type keeps the ordinary mapping, and a name
+/// the same file does not declare private never resolves here.
+fn field_type_to_ts(
+    ty: &Type,
+    private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
+    resolving: &mut Vec<String>,
+) -> (String, bool) {
+    if let Type::Path(TypePath {
+        qself: None, path, ..
+    }) = ty
+        && path.leading_colon.is_none()
+        && path.segments.len() == 1
+        && matches!(path.segments[0].arguments, PathArguments::None)
+    {
+        let name = path.segments[0].ident.to_string();
+        if let Some(def) = private_enums.get(&name)
+            && !resolving.iter().any(|entry| entry == &name)
+        {
+            resolving.push(name);
+            let expanded = expand_private_enum(def, private_enums, resolving);
+            resolving.pop();
+            if let Some(expanded) = expanded {
+                return expanded;
+            }
+        }
+    }
+    rust_type_to_ts(ty)
+}
+
+fn expand_private_enum(
+    def: &syn::ItemEnum,
+    private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
+    resolving: &mut Vec<String>,
+) -> Option<(String, bool)> {
+    if !supported_private_enum(def) {
+        return None;
+    }
+    let serde = parse_serde_container(&def.attrs);
+    let variants = serde_enum_variants(def, &serde, private_enums, resolving);
+    if variants.is_empty() {
+        return None;
+    }
+    let parts: Vec<String> = variants
+        .iter()
+        .map(|variant| render_enum_variant_inner(variant, &EnumRepresentation::External))
+        .collect();
+    Some((parts.join(" | "), false))
+}
+
+/// The derive the expansion reads: a path naming serde's `Serialize`
+/// itself, not a longer name that merely contains it.
+fn has_exact_serde_derive(attrs: &[Attribute]) -> bool {
+    attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("derive"))
+        .any(|attr| {
+            let Ok(paths) = attr.parse_args_with(
+                syn::punctuated::Punctuated::<syn::Path, syn::Token![,]>::parse_terminated,
+            ) else {
+                return false;
+            };
+            paths.iter().any(|path| {
+                let segments: Vec<String> = path
+                    .segments
+                    .iter()
+                    .map(|segment| segment.ident.to_string())
+                    .collect();
+                segments == ["Serialize"] || segments == ["serde", "Serialize"]
+            })
+        })
+}
+
+/// Only a plain private enum qualifies: externally tagged by serde's
+/// default, with no serde attribute at container, variant, or field level.
+/// Any serde attribute leaves it unresolved so the closure check names it
+/// instead of this generator guessing at its shape.
+fn supported_private_enum(def: &syn::ItemEnum) -> bool {
+    fn no_serde(attrs: &[Attribute]) -> bool {
+        attrs.iter().all(|attr| !attr.path().is_ident("serde"))
+    }
+    !is_pub(&def.vis)
+        && def.generics.params.is_empty()
+        && has_exact_serde_derive(&def.attrs)
+        && !has_wire_enum_derive(&def.attrs)
+        && no_serde(&def.attrs)
+        && def.variants.iter().all(|variant| {
+            no_serde(&variant.attrs)
+                && match &variant.fields {
+                    Fields::Unit => true,
+                    Fields::Unnamed(unnamed) => {
+                        unnamed.unnamed.iter().all(|field| no_serde(&field.attrs))
+                    }
+                    Fields::Named(named) => named.named.iter().all(|field| no_serde(&field.attrs)),
+                }
+        })
+}
+
 /// Named types the emitted declarations refer to, recorded as they are
 /// rendered. Checked against what the file ends up declaring.
 fn referenced_names() -> &'static Mutex<BTreeSet<String>> {
@@ -2490,6 +2619,190 @@ mod tests {
         assert_eq!(ts_of("Option<BindingUnderTest>"), "Uint8Array | null");
         assert_eq!(ts_of("NotSerializedUnderTest"), "NotSerializedUnderTest");
         assert_eq!(ts_of("TupleUnderTest"), "TupleUnderTest");
+    }
+
+    /// A public type can carry a private `Serialize` enum from its own file
+    /// in a field. The shape crosses, the name does not, and the expansion
+    /// is read off the enum definition rather than written down for one type.
+    #[test]
+    fn a_private_serde_enum_is_expanded_at_the_field_that_names_it() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum InternalProgressUnderTest {
+                Mutation(u64),
+                Unknown { reason: String },
+                Complete,
+            }
+
+            #[derive(Serialize)]
+            pub struct RevisionUnderTest {
+                pub version: u64,
+                pub progress: InternalProgressUnderTest,
+            }
+        "#,
+            "RevisionUnderTest",
+        );
+        assert!(
+            generated.contains("version: number | string;"),
+            "{generated}"
+        );
+        assert!(
+            generated.contains(
+                "progress: { \"Mutation\": number | string } | { \"Unknown\": { reason: string } } | \"Complete\";"
+            ),
+            "{generated}"
+        );
+        assert!(
+            !generated.contains("InternalProgressUnderTest"),
+            "{generated}"
+        );
+    }
+
+    /// Resolution is confined to the file being parsed. A public type with
+    /// the same name in another file keeps its declared name in either
+    /// parse order, and only the file that declares the private enum
+    /// expands it.
+    #[test]
+    fn a_private_enum_never_resolves_across_files() {
+        let public_file = r#"
+            #[derive(Serialize)]
+            pub enum SharedNameUnderTest {
+                Alpha,
+                Beta,
+            }
+
+            #[derive(Serialize)]
+            pub struct UsesSharedUnderTest {
+                pub shared: SharedNameUnderTest,
+            }
+        "#;
+        let private_file = r#"
+            #[derive(Serialize)]
+            enum SharedNameUnderTest {
+                Mutation(u64),
+                Complete,
+            }
+
+            #[derive(Serialize)]
+            pub struct OtherHolderUnderTest {
+                pub progress: SharedNameUnderTest,
+            }
+        "#;
+        for order in [
+            &[public_file, private_file][..],
+            &[private_file, public_file][..],
+        ] {
+            let mut types = BTreeMap::new();
+            for source in order {
+                parse_source(source, &mut types);
+            }
+            let uses_shared = types["UsesSharedUnderTest"].to_typescript("UsesSharedUnderTest");
+            assert!(
+                uses_shared.contains("shared: SharedNameUnderTest;"),
+                "{uses_shared}"
+            );
+            let other = types["OtherHolderUnderTest"].to_typescript("OtherHolderUnderTest");
+            assert!(
+                other.contains("progress: { \"Mutation\": number | string } | \"Complete\";"),
+                "{other}"
+            );
+            assert!(!other.contains("SharedNameUnderTest"), "{other}");
+        }
+    }
+
+    /// A shape the expansion cannot name exactly, and any field that is not
+    /// a bare name, stays unresolved so the closure check reports it
+    /// instead of this generator guessing.
+    #[test]
+    fn unsupported_and_wrapped_private_enums_stay_unresolved() {
+        let tagged = generated_type(
+            r#"
+            #[derive(Serialize)]
+            #[serde(tag = "kind")]
+            enum TaggedUnderTest {
+                Value(u64),
+            }
+
+            #[derive(Serialize)]
+            pub struct TaggedHolderUnderTest {
+                pub progress: TaggedUnderTest,
+            }
+        "#,
+            "TaggedHolderUnderTest",
+        );
+        assert!(tagged.contains("progress: TaggedUnderTest;"), "{tagged}");
+
+        let wrapped = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum InternalWrappedUnderTest {
+                Mutation(u64),
+                Complete,
+            }
+
+            #[derive(Serialize)]
+            pub struct WrappedHolderUnderTest {
+                pub qualified: crate::InternalWrappedUnderTest,
+                pub rooted: ::InternalWrappedUnderTest,
+                pub wrapped: Option<InternalWrappedUnderTest>,
+            }
+        "#,
+            "WrappedHolderUnderTest",
+        );
+        assert!(
+            wrapped.contains("qualified: InternalWrappedUnderTest;"),
+            "{wrapped}"
+        );
+        assert!(
+            wrapped.contains("rooted: InternalWrappedUnderTest;"),
+            "{wrapped}"
+        );
+        assert!(
+            wrapped.contains("wrapped?: InternalWrappedUnderTest | null;"),
+            "{wrapped}"
+        );
+        assert!(!wrapped.contains("Mutation"), "{wrapped}");
+
+        let skipped_tuple = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum SkippedTupleUnderTest {
+                Mutation(#[serde(skip)] u64),
+                Complete,
+            }
+
+            #[derive(Serialize)]
+            pub struct SkippedHolderUnderTest {
+                pub progress: SkippedTupleUnderTest,
+            }
+        "#,
+            "SkippedHolderUnderTest",
+        );
+        assert!(
+            skipped_tuple.contains("progress: SkippedTupleUnderTest;"),
+            "{skipped_tuple}"
+        );
+
+        let lookalike = generated_type(
+            r#"
+            #[derive(CustomSerialize)]
+            enum LookalikeUnderTest {
+                Mutation(u64),
+                Complete,
+            }
+
+            #[derive(Serialize)]
+            pub struct LookalikeHolderUnderTest {
+                pub progress: LookalikeUnderTest,
+            }
+        "#,
+            "LookalikeHolderUnderTest",
+        );
+        assert!(
+            lookalike.contains("progress: LookalikeUnderTest;"),
+            "{lookalike}"
+        );
     }
 
     #[test]
