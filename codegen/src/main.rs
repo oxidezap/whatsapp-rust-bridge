@@ -9,6 +9,7 @@ use quote::ToTokens;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use syn::ext::IdentExt;
 use syn::{Attribute, Fields, GenericArgument, Item, PathArguments, Type, TypePath};
 use walkdir::WalkDir;
 
@@ -710,7 +711,7 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
         .items
         .iter()
         .filter_map(|item| match item {
-            Item::Enum(e) if !is_pub(&e.vis) => Some((e.ident.to_string(), e)),
+            Item::Enum(e) if !is_pub(&e.vis) => Some((e.ident.unraw().to_string(), e)),
             _ => None,
         })
         .collect();
@@ -790,7 +791,12 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                     })
                                 })
                                 .unwrap_or_else(|| {
-                                    field_type_to_ts(&f.ty, &private_enums, &mut Vec::new())
+                                    field_type_to_ts(
+                                        &f.ty,
+                                        &private_enums,
+                                        &mut Vec::new(),
+                                        &generics,
+                                    )
                                 });
                             // `skip_serializing_if` omits the key entirely for
                             // the skipped value, so in JS the field is absent
@@ -1034,7 +1040,8 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                     );
                 } else {
                     // Tagged enum (serde-derived, no WireEnum)
-                    let variants = serde_enum_variants(e, &serde, &private_enums, &mut Vec::new());
+                    let variants =
+                        serde_enum_variants(e, &serde, &private_enums, &mut Vec::new(), &generics);
                     types.insert(
                         name,
                         TsTypeDef::Enum {
@@ -1155,10 +1162,11 @@ fn tuple_fields_to_ts(
     fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>,
     private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
     resolving: &mut Vec<String>,
+    generics: &[String],
 ) -> String {
     let fields = fields
         .iter()
-        .map(|field| field_type_to_ts(&field.ty, private_enums, resolving).0)
+        .map(|field| field_type_to_ts(&field.ty, private_enums, resolving, generics).0)
         .collect::<Vec<_>>();
     format!("[{}]", fields.join(", "))
 }
@@ -1170,20 +1178,25 @@ fn serde_enum_variants(
     serde: &SerdeContainer,
     private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
     resolving: &mut Vec<String>,
+    generics: &[String],
 ) -> Vec<TsEnumVariant> {
     e.variants
         .iter()
         .filter(|variant| !has_serde_skip(&variant.attrs))
         .map(|v| {
-            let vname = v.ident.to_string();
+            let vname = v.ident.unraw().to_string();
             let wire = get_serde_rename_variant(v)
                 .unwrap_or_else(|| apply_rename_rule(&vname, serde.rename_all.as_deref()));
             match &v.fields {
                 Fields::Unit => TsEnumVariant::Unit { name: vname, wire },
                 Fields::Unnamed(unnamed) => {
                     if unnamed.unnamed.len() == 1 {
-                        let (ts, _) =
-                            field_type_to_ts(&unnamed.unnamed[0].ty, private_enums, resolving);
+                        let (ts, _) = field_type_to_ts(
+                            &unnamed.unnamed[0].ty,
+                            private_enums,
+                            resolving,
+                            generics,
+                        );
                         TsEnumVariant::Tuple {
                             name: vname,
                             wire,
@@ -1193,7 +1206,12 @@ fn serde_enum_variants(
                         TsEnumVariant::Tuple {
                             name: vname,
                             wire,
-                            inner: tuple_fields_to_ts(&unnamed.unnamed, private_enums, resolving),
+                            inner: tuple_fields_to_ts(
+                                &unnamed.unnamed,
+                                private_enums,
+                                resolving,
+                                generics,
+                            ),
                         }
                     }
                 }
@@ -1203,8 +1221,9 @@ fn serde_enum_variants(
                         .iter()
                         .filter(|field| !has_serde_skip(&field.attrs))
                         .map(|f| {
-                            let fname = f.ident.as_ref().unwrap().to_string();
-                            let (ts, opt) = field_type_to_ts(&f.ty, private_enums, resolving);
+                            let fname = f.ident.as_ref().unwrap().unraw().to_string();
+                            let (ts, opt) =
+                                field_type_to_ts(&f.ty, private_enums, resolving, generics);
                             // Same absence rule as struct fields:
                             // a skipped value omits the key.
                             let opt = opt || serde_has_flag(&f.attrs, "skip_serializing_if");
@@ -2061,6 +2080,7 @@ fn field_type_to_ts(
     ty: &Type,
     private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
     resolving: &mut Vec<String>,
+    generics: &[String],
 ) -> (String, bool) {
     if let Type::Path(TypePath {
         qself: None, path, ..
@@ -2069,8 +2089,11 @@ fn field_type_to_ts(
         && path.segments.len() == 1
         && matches!(path.segments[0].arguments, PathArguments::None)
     {
-        let name = path.segments[0].ident.to_string();
-        if let Some(def) = private_enums.get(&name)
+        let name = path.segments[0].ident.unraw().to_string();
+        // An enclosing generic parameter with this name binds the field.
+        // The private enum of the same name is a different type.
+        if !generics.contains(&name)
+            && let Some(def) = private_enums.get(&name)
             && !resolving.iter().any(|entry| entry == &name)
         {
             resolving.push(name);
@@ -2093,7 +2116,10 @@ fn expand_private_enum(
         return None;
     }
     let serde = parse_serde_container(&def.attrs);
-    let variants = serde_enum_variants(def, &serde, private_enums, resolving);
+    // The private enum's own generics, never the caller's scope. Supported
+    // enums have none, so payloads resolve only against this file.
+    let own_generics = type_parameters(&def.generics);
+    let variants = serde_enum_variants(def, &serde, private_enums, resolving, &own_generics);
     if variants.is_empty() {
         return None;
     }
@@ -2927,6 +2953,145 @@ mod tests {
         );
         assert!(internal.contains("{ kind: \"item\"; renamed_field: number }"));
         assert!(internal.contains("{ kind: \"empty\" }"));
+    }
+
+    /// Raw identifiers serialize under their unraw name. An explicit serde
+    /// rename still wins over the identifier either way.
+    #[test]
+    fn raw_variant_and_field_idents_render_without_the_prefix() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                Data { r#type: String },
+                r#match,
+            }
+
+            #[derive(Serialize)]
+            pub struct DetailHolderUnderTest {
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "DetailHolderUnderTest",
+        );
+        assert!(
+            generated.contains("detail: { \"Data\": { type: string } } | \"match\";"),
+            "{generated}"
+        );
+        assert!(!generated.contains("r#"), "{generated}");
+
+        let renamed = generated_type(
+            r#"
+            #[derive(Serialize)]
+            pub enum RenamedRawUnderTest {
+                #[serde(rename = "hit")]
+                r#match,
+                Miss,
+            }
+
+            #[derive(Serialize)]
+            pub struct RenamedHolderUnderTest {
+                pub state: RenamedRawUnderTest,
+            }
+        "#,
+            "RenamedRawUnderTest",
+        );
+        assert!(renamed.contains("\"hit\""), "{renamed}");
+        assert!(!renamed.contains("r#"), "{renamed}");
+    }
+
+    /// A generic parameter named like a file-private enum binds payloads to
+    /// the parameter. Only a name no enclosing parameter shadows expands.
+    #[test]
+    fn generic_parameters_shadow_file_private_enums() {
+        let source = r#"
+            #[derive(Serialize)]
+            enum LocalUnderTest {
+                Mutation(u64),
+                Complete,
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest<T> {
+                pub value: T,
+            }
+
+            #[derive(Serialize)]
+            pub enum WrapperUnderTest<LocalUnderTest> {
+                Wrapped(LocalUnderTest),
+                Holder(HolderUnderTest<LocalUnderTest>),
+                Structured { inner: LocalUnderTest },
+            }
+
+            #[derive(Serialize)]
+            pub struct GenericHolderUnderTest<LocalUnderTest> {
+                pub value: LocalUnderTest,
+            }
+
+            #[derive(Serialize)]
+            pub struct DirectHolderUnderTest {
+                pub direct: LocalUnderTest,
+            }
+        "#;
+        let wrapper = generated_type(source, "WrapperUnderTest");
+        assert!(
+            wrapper.contains("{ \"Wrapped\": LocalUnderTest }"),
+            "{wrapper}"
+        );
+        assert!(
+            wrapper.contains("{ \"Holder\": HolderUnderTest<LocalUnderTest> }"),
+            "{wrapper}"
+        );
+        assert!(wrapper.contains("inner: LocalUnderTest"), "{wrapper}");
+        assert!(!wrapper.contains("Mutation"), "{wrapper}");
+
+        let generic_holder = generated_type(source, "GenericHolderUnderTest");
+        assert!(
+            generic_holder.contains("value: LocalUnderTest;"),
+            "{generic_holder}"
+        );
+        assert!(!generic_holder.contains("Mutation"), "{generic_holder}");
+
+        let direct = generated_type(source, "DirectHolderUnderTest");
+        assert!(
+            direct.contains("direct: { \"Mutation\": number | string } | \"Complete\";"),
+            "{direct}"
+        );
+    }
+
+    /// Expanding a private enum uses that enum's own (empty) generic scope,
+    /// not the caller's. A caller parameter with the payload type's name
+    /// does not stop the payload expanding inside the private enum.
+    #[test]
+    fn caller_generics_do_not_shadow_inside_a_private_enum() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum QScopeUnderTest {
+                Alpha(u64),
+                Beta,
+            }
+
+            #[derive(Serialize)]
+            enum PScopeUnderTest {
+                V(QScopeUnderTest),
+            }
+
+            #[derive(Serialize)]
+            pub struct ScopeHolderUnderTest<QScopeUnderTest> {
+                pub f: PScopeUnderTest,
+            }
+        "#,
+            "ScopeHolderUnderTest",
+        );
+        assert!(
+            generated.contains("export interface ScopeHolderUnderTest<QScopeUnderTest>"),
+            "{generated}"
+        );
+        assert!(
+            generated.contains("f: { \"V\": { \"Alpha\": number | string } | \"Beta\" };"),
+            "{generated}"
+        );
     }
 
     #[test]

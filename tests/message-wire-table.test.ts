@@ -481,4 +481,36 @@ describe("message wire table", () => {
     records[4] = 4096;
     expect(() => decodeMessageWireBatch(batch)).toThrow(RangeError);
   });
+
+  test("edit origin round-trips in the info flags, and absent stays absent", () => {
+    const batch = encodeMessageWireBatch([
+      entry({ id: "LEGACY", edit: "7", editOrigin: "legacy" }),
+      entry({ id: "SECRET", edit: "7", editOrigin: "secret_validated" }),
+      entry({ id: "UNKNOWN", edit: "7" }),
+      entry({ id: "PLAIN" }),
+    ]);
+    const { infos } = decodeMessageWireBatch(batch);
+    expect(infos[0]?.editOrigin).toBe("legacy");
+    expect(infos[1]?.editOrigin).toBe("secret_validated");
+    expect(infos[2]?.editOrigin).toBeUndefined();
+    expect(infos[3]?.editOrigin).toBeUndefined();
+    // The edit attribute alone never supplies an origin.
+    expect(infos[2]?.edit).toBe("7");
+  });
+
+  test("an unknown edit origin bit pattern never reads as validated", () => {
+    const batch = encodeMessageWireBatch([
+      entry({ id: "SECRET", edit: "7", editOrigin: "secret_validated" }),
+    ]);
+    const records = new Float64Array(
+      batch.buffer,
+      batch.byteOffset + 24,
+      MESSAGE_WIRE_INFO_RECORD_WIDTH,
+    );
+    // Slot 7 is the info flags; bits 4-5 are the edit origin. Pattern 3 is
+    // not a value any writer emits.
+    records[7] = (records[7]! & ~0b110000) | 0b110000;
+    const { infos } = decodeMessageWireBatch(batch);
+    expect(infos[0]?.editOrigin).toBeUndefined();
+  });
 });
