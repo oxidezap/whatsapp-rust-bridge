@@ -796,6 +796,7 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                         &private_enums,
                                         &mut Vec::new(),
                                         &generics,
+                                        &[],
                                     )
                                 });
                             // `skip_serializing_if` omits the key entirely for
@@ -898,7 +899,8 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                     match &v.fields {
                                         Fields::Unit => TsEnumVariant::Unit { name: vname, wire },
                                         Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
-                                            let (ts, _) = rust_type_to_ts(&unnamed.unnamed[0].ty);
+                                            let (ts, _) =
+                                                rust_type_to_ts(&unnamed.unnamed[0].ty, &[]);
                                             TsEnumVariant::Tuple {
                                                 name: vname,
                                                 wire,
@@ -916,7 +918,7 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                                                 .map(|f| {
                                                     let fname =
                                                         f.ident.as_ref().unwrap().to_string();
-                                                    let (ts, opt) = rust_type_to_ts(&f.ty);
+                                                    let (ts, opt) = rust_type_to_ts(&f.ty, &[]);
                                                     TsField {
                                                         name: fname,
                                                         ts_type: ts,
@@ -1040,8 +1042,15 @@ fn parse_source(content: &str, types: &mut BTreeMap<String, TsTypeDef>) {
                     );
                 } else {
                     // Tagged enum (serde-derived, no WireEnum)
-                    let variants =
-                        serde_enum_variants(e, &serde, &private_enums, &mut Vec::new(), &generics);
+                    let variants = serde_enum_variants(
+                        e,
+                        &serde,
+                        &private_enums,
+                        &mut Vec::new(),
+                        &generics,
+                        &representation,
+                        &[],
+                    );
                     types.insert(
                         name,
                         TsTypeDef::Enum {
@@ -1163,10 +1172,11 @@ fn tuple_fields_to_ts(
     private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
     resolving: &mut Vec<String>,
     generics: &[String],
+    capture: &[String],
 ) -> String {
     let fields = fields
         .iter()
-        .map(|field| field_type_to_ts(&field.ty, private_enums, resolving, generics).0)
+        .map(|field| field_type_to_ts(&field.ty, private_enums, resolving, generics, capture).0)
         .collect::<Vec<_>>();
     format!("[{}]", fields.join(", "))
 }
@@ -1179,6 +1189,8 @@ fn serde_enum_variants(
     private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
     resolving: &mut Vec<String>,
     generics: &[String],
+    representation: &EnumRepresentation,
+    capture: &[String],
 ) -> Vec<TsEnumVariant> {
     e.variants
         .iter()
@@ -1190,12 +1202,30 @@ fn serde_enum_variants(
             match &v.fields {
                 Fields::Unit => TsEnumVariant::Unit { name: vname, wire },
                 Fields::Unnamed(unnamed) => {
+                    if unnamed.unnamed.len() == 1
+                        && matches!(representation, EnumRepresentation::Internal { .. })
+                        && let Some((_, detail)) = expandable_private_enum(
+                            &unnamed.unnamed[0].ty,
+                            private_enums,
+                            resolving,
+                            generics,
+                        )
+                    {
+                        panic!(
+                            "private enum `{detail}` is expanded as the payload of \
+                             internally tagged newtype variant `{vname}` in `{}`: serde \
+                             flattens it into the tagged object, and this generator \
+                             does not support that flattening for an expanded private enum",
+                            e.ident.unraw()
+                        );
+                    }
                     if unnamed.unnamed.len() == 1 {
                         let (ts, _) = field_type_to_ts(
                             &unnamed.unnamed[0].ty,
                             private_enums,
                             resolving,
                             generics,
+                            capture,
                         );
                         TsEnumVariant::Tuple {
                             name: vname,
@@ -1211,6 +1241,7 @@ fn serde_enum_variants(
                                 private_enums,
                                 resolving,
                                 generics,
+                                capture,
                             ),
                         }
                     }
@@ -1222,8 +1253,13 @@ fn serde_enum_variants(
                         .filter(|field| !has_serde_skip(&field.attrs))
                         .map(|f| {
                             let fname = f.ident.as_ref().unwrap().unraw().to_string();
-                            let (ts, opt) =
-                                field_type_to_ts(&f.ty, private_enums, resolving, generics);
+                            let (ts, opt) = field_type_to_ts(
+                                &f.ty,
+                                private_enums,
+                                resolving,
+                                generics,
+                                capture,
+                            );
                             // Same absence rule as struct fields:
                             // a skipped value omits the key.
                             let opt = opt || serde_has_flag(&f.attrs, "skip_serializing_if");
@@ -1657,7 +1693,20 @@ fn get_serde_rename_variant(v: &syn::Variant) -> Option<String> {
 
 /// Map a Rust type to a TypeScript type string.
 /// Returns (ts_type, is_optional).
-fn rust_type_to_ts(ty: &Type) -> (String, bool) {
+/// Lower a type, rejecting a produced reference `capture` names. The
+/// capture set is the enclosing declaration's generic parameters, in force
+/// only while a private enum is being inlined into that declaration, so a
+/// reference the expansion emits cannot silently rebind to a parameter.
+fn assert_not_captured(name: &str, capture: &[String]) {
+    if capture.iter().any(|parameter| parameter == name) {
+        panic!(
+            "inlined type reference `{name}` would capture a generic parameter \
+             of the enclosing declaration"
+        );
+    }
+}
+
+fn rust_type_to_ts(ty: &Type, capture: &[String]) -> (String, bool) {
     match ty {
         Type::Path(TypePath { path, .. }) => {
             let last = path.segments.last().unwrap();
@@ -1680,7 +1729,7 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                     if let PathArguments::AngleBracketed(args) = &last.arguments
                         && let Some(GenericArgument::Type(inner)) = args.args.first()
                     {
-                        let (inner_ts, _) = rust_type_to_ts(inner);
+                        let (inner_ts, _) = rust_type_to_ts(inner, capture);
                         return (append_null(inner_ts), true);
                     }
                     ("any".to_string(), true)
@@ -1692,9 +1741,10 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                         && let Some(GenericArgument::Type(inner)) = args.args.first()
                     {
                         if is_u8(inner) {
+                            assert_not_captured("Uint8Array", capture);
                             return ("Uint8Array".to_string(), false);
                         }
-                        let (inner_ts, _) = rust_type_to_ts(inner);
+                        let (inner_ts, _) = rust_type_to_ts(inner, capture);
                         return (array_type(inner_ts), false);
                     }
                     ("any[]".to_string(), false)
@@ -1711,8 +1761,8 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                         })
                     {
                         return match inner {
-                            Type::Array(_) => rust_type_to_ts(inner),
-                            other => (array_type(rust_type_to_ts(other).0), false),
+                            Type::Array(_) => rust_type_to_ts(inner, capture),
+                            other => (array_type(rust_type_to_ts(other, capture).0), false),
                         };
                     }
                     ("any[]".to_string(), false)
@@ -1722,7 +1772,7 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                     if let PathArguments::AngleBracketed(args) = &last.arguments
                         && let Some(GenericArgument::Type(inner)) = args.args.first()
                     {
-                        return (array_type(rust_type_to_ts(inner).0), false);
+                        return (array_type(rust_type_to_ts(inner, capture).0), false);
                     }
                     ("any[]".to_string(), false)
                 }
@@ -1739,20 +1789,21 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                             _ => None,
                         })
                     {
-                        return rust_type_to_ts(inner);
+                        return rust_type_to_ts(inner, capture);
                     }
                     ("any".to_string(), false)
                 }
 
                 // HashMap<K, V> → Record<K, V>
                 "HashMap" | "BTreeMap" => {
+                    assert_not_captured("Record", capture);
                     if let PathArguments::AngleBracketed(args) = &last.arguments {
                         let mut iter = args.args.iter();
                         if let (Some(GenericArgument::Type(k)), Some(GenericArgument::Type(v))) =
                             (iter.next(), iter.next())
                         {
-                            let (kt, _) = rust_type_to_ts(k);
-                            let (vt, _) = rust_type_to_ts(v);
+                            let (kt, _) = rust_type_to_ts(k, capture);
+                            let (vt, _) = rust_type_to_ts(v, capture);
                             return (format!("Record<{}, {}>", kt, vt), false);
                         }
                     }
@@ -1770,7 +1821,10 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                 "DateTime" => ("string".to_string(), false),
 
                 // Jid → Jid (structured object with user, server, device, etc.)
-                "Jid" => ("Jid".to_string(), false),
+                "Jid" => {
+                    assert_not_captured("Jid", capture);
+                    ("Jid".to_string(), false)
+                }
 
                 // MessageId → string
                 "MessageId" => ("string".to_string(), false),
@@ -1785,12 +1839,18 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                 "Node" => ("any".to_string(), false),
 
                 // Bytes → Uint8Array
-                "Bytes" => ("Uint8Array".to_string(), false),
+                "Bytes" => {
+                    assert_not_captured("Uint8Array", capture);
+                    ("Uint8Array".to_string(), false)
+                }
 
                 // serde_json::Value → the JSON shape it serializes to. The core
                 // imports it bare in places, so the path is not always there to
                 // match on; nothing else outside waproto is named `Value`.
-                "Value" if !path_contains_wa(path) => ("JsonValue".to_string(), false),
+                "Value" if !path_contains_wa(path) => {
+                    assert_not_captured("JsonValue", capture);
+                    ("JsonValue".to_string(), false)
+                }
 
                 // Default: a proto type resolves to the declaration
                 // `proto-types.d.ts` already publishes for it, an alias
@@ -1800,27 +1860,35 @@ fn rust_type_to_ts(ty: &Type) -> (String, bool) {
                     if let Some(reference) = proto_type_reference(path) {
                         return (reference, false);
                     }
-                    if let Some(aliased) = resolve_type_alias(other) {
+                    if let Some(aliased) = resolve_type_alias(other, capture) {
                         return aliased;
                     }
-                    (render_named_type(other, &last.arguments), false)
+                    (render_named_type(other, &last.arguments, capture), false)
                 }
             }
         }
-        Type::Reference(r) => rust_type_to_ts(&r.elem),
-        Type::Tuple(t) if t.elems.is_empty() => ("void".to_string(), false),
+        Type::Reference(r) => rust_type_to_ts(&r.elem, capture),
+        // A unit value crosses as undefined through serde-wasm-bindgen and
+        // as null through the JSON fallback, so both belong in the type.
+        Type::Tuple(t) if t.elems.is_empty() => ("undefined | null".to_string(), false),
         Type::Tuple(t) => {
             let values = t
                 .elems
                 .iter()
-                .map(|element| rust_type_to_ts(element).0)
+                .map(|element| rust_type_to_ts(element, capture).0)
                 .collect::<Vec<_>>();
             (format!("[{}]", values.join(", ")), false)
         }
-        Type::Array(array) if is_u8(&array.elem) => ("Uint8Array".to_string(), false),
-        Type::Array(array) => (array_type(rust_type_to_ts(&array.elem).0), false),
-        Type::Slice(slice) if is_u8(&slice.elem) => ("Uint8Array".to_string(), false),
-        Type::Slice(slice) => (array_type(rust_type_to_ts(&slice.elem).0), false),
+        Type::Array(array) if is_u8(&array.elem) => {
+            assert_not_captured("Uint8Array", capture);
+            ("Uint8Array".to_string(), false)
+        }
+        Type::Array(array) => (array_type(rust_type_to_ts(&array.elem, capture).0), false),
+        Type::Slice(slice) if is_u8(&slice.elem) => {
+            assert_not_captured("Uint8Array", capture);
+            ("Uint8Array".to_string(), false)
+        }
+        Type::Slice(slice) => (array_type(rust_type_to_ts(&slice.elem, capture).0), false),
         _ => ("any".to_string(), false),
     }
 }
@@ -1841,7 +1909,8 @@ fn array_type(element: String) -> String {
     }
 }
 
-fn render_named_type(name: &str, arguments: &PathArguments) -> String {
+fn render_named_type(name: &str, arguments: &PathArguments, capture: &[String]) -> String {
+    assert_not_captured(name, capture);
     referenced_names().lock().unwrap().insert(name.to_string());
     let PathArguments::AngleBracketed(arguments) = arguments else {
         return name.to_string();
@@ -1850,7 +1919,7 @@ fn render_named_type(name: &str, arguments: &PathArguments) -> String {
         .args
         .iter()
         .filter_map(|argument| match argument {
-            GenericArgument::Type(ty) => Some(rust_type_to_ts(ty).0),
+            GenericArgument::Type(ty) => Some(rust_type_to_ts(ty, capture).0),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -2054,7 +2123,7 @@ fn type_aliases_in(content: &str) -> BTreeMap<String, String> {
     collected
 }
 
-fn resolve_type_alias(name: &str) -> Option<(String, bool)> {
+fn resolve_type_alias(name: &str, capture: &[String]) -> Option<(String, bool)> {
     thread_local! {
         static RESOLVING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     }
@@ -2065,23 +2134,22 @@ fn resolve_type_alias(name: &str) -> Option<(String, bool)> {
             return None;
         }
         stack.borrow_mut().push(name.to_string());
-        let resolved = rust_type_to_ts(&ty);
+        let resolved = rust_type_to_ts(&ty, capture);
         stack.borrow_mut().pop();
         Some(resolved)
     })
 }
 
-/// A field type in the file being parsed. A bare name for a private enum
-/// declared in the same file expands to its serde shape, because that shape
-/// crosses with the field and no declaration is emitted for the enum. A
-/// qualified path or a wrapped type keeps the ordinary mapping, and a name
-/// the same file does not declare private never resolves here.
-fn field_type_to_ts(
+/// The private enum a bare field type would expand to, with its name, or
+/// nothing when the name is qualified, wrapped, shadowed by an enclosing
+/// generic parameter, already being resolved, or unsupported. A name the
+/// same file does not declare private never qualifies here.
+fn expandable_private_enum<'a>(
     ty: &Type,
-    private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
-    resolving: &mut Vec<String>,
+    private_enums: &'a std::collections::HashMap<String, &syn::ItemEnum>,
+    resolving: &[String],
     generics: &[String],
-) -> (String, bool) {
+) -> Option<(&'a syn::ItemEnum, String)> {
     if let Type::Path(TypePath {
         qself: None, path, ..
     }) = ty
@@ -2090,27 +2158,48 @@ fn field_type_to_ts(
         && matches!(path.segments[0].arguments, PathArguments::None)
     {
         let name = path.segments[0].ident.unraw().to_string();
-        // An enclosing generic parameter with this name binds the field.
-        // The private enum of the same name is a different type.
         if !generics.contains(&name)
-            && let Some(def) = private_enums.get(&name)
-            && !resolving.iter().any(|entry| entry == &name)
+            && !resolving.contains(&name)
+            && let Some(&def) = private_enums.get(&name)
+            && supported_private_enum(def)
         {
-            resolving.push(name);
-            let expanded = expand_private_enum(def, private_enums, resolving);
-            resolving.pop();
-            if let Some(expanded) = expanded {
-                return expanded;
-            }
+            return Some((def, name));
         }
     }
-    rust_type_to_ts(ty)
+    None
+}
+
+fn field_type_to_ts(
+    ty: &Type,
+    private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
+    resolving: &mut Vec<String>,
+    generics: &[String],
+    capture: &[String],
+) -> (String, bool) {
+    if let Some((def, name)) = expandable_private_enum(ty, private_enums, resolving, generics) {
+        resolving.push(name);
+        // Inside the expansion, references the lowering emits are checked
+        // against the enclosing declaration's parameters. An outer capture
+        // scope already in force stays in force through nested expansions.
+        let inner_capture: &[String] = if capture.is_empty() {
+            generics
+        } else {
+            capture
+        };
+        let expanded = expand_private_enum(def, private_enums, resolving, inner_capture);
+        resolving.pop();
+        if let Some(expanded) = expanded {
+            return expanded;
+        }
+    }
+    rust_type_to_ts(ty, capture)
 }
 
 fn expand_private_enum(
     def: &syn::ItemEnum,
     private_enums: &std::collections::HashMap<String, &syn::ItemEnum>,
     resolving: &mut Vec<String>,
+    capture: &[String],
 ) -> Option<(String, bool)> {
     if !supported_private_enum(def) {
         return None;
@@ -2119,7 +2208,16 @@ fn expand_private_enum(
     // The private enum's own generics, never the caller's scope. Supported
     // enums have none, so payloads resolve only against this file.
     let own_generics = type_parameters(&def.generics);
-    let variants = serde_enum_variants(def, &serde, private_enums, resolving, &own_generics);
+    let external = EnumRepresentation::External;
+    let variants = serde_enum_variants(
+        def,
+        &serde,
+        private_enums,
+        resolving,
+        &own_generics,
+        &external,
+        capture,
+    );
     if variants.is_empty() {
         return None;
     }
@@ -2316,7 +2414,7 @@ mod tests {
     }
 
     fn ts_of(source: &str) -> String {
-        rust_type_to_ts(&syn::parse_str::<Type>(source).unwrap()).0
+        rust_type_to_ts(&syn::parse_str::<Type>(source).unwrap(), &[]).0
     }
 
     /// The variant list feeds the bridge's dispatch-coverage test, so it has to
@@ -2926,6 +3024,7 @@ mod tests {
 
         let (concrete, optional) = rust_type_to_ts(
             &syn::parse_str::<Type>("Outcome<Box<Option<CompactString>>>").unwrap(),
+            &[],
         );
         assert_eq!(concrete, "Outcome<string | null>");
         assert!(!optional);
@@ -3091,6 +3190,263 @@ mod tests {
         assert!(
             generated.contains("f: { \"V\": { \"Alpha\": number | string } | \"Beta\" };"),
             "{generated}"
+        );
+    }
+
+    /// Serde merges an internally tagged newtype payload into the tagged
+    /// object, so expanding a private enum there would invent a data field
+    /// the wire never carries. Adjacent content wrappers and internally
+    /// tagged named fields keep their sound shapes.
+    #[test]
+    #[should_panic(expected = "internally tagged newtype")]
+    fn a_private_enum_as_internally_tagged_newtype_payload_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            #[serde(tag = "kind")]
+            pub enum OuterUnderTest {
+                Wrap(DetailUnderTest),
+            }
+        "#,
+            "OuterUnderTest",
+        );
+    }
+
+    #[test]
+    fn adjacent_and_named_payloads_of_a_private_enum_still_expand() {
+        let source = r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(u32),
+            }
+
+            #[derive(Serialize)]
+            #[serde(tag = "kind", content = "data")]
+            pub enum AdjacentOuterUnderTest {
+                Wrap(DetailUnderTest),
+            }
+
+            #[derive(Serialize)]
+            #[serde(tag = "kind")]
+            pub enum NamedOuterUnderTest {
+                Wrap { detail: DetailUnderTest },
+            }
+        "#;
+        let adjacent = generated_type(source, "AdjacentOuterUnderTest");
+        assert!(
+            adjacent.contains("{ kind: \"Wrap\"; data: { \"V\": number } }"),
+            "{adjacent}"
+        );
+        let named = generated_type(source, "NamedOuterUnderTest");
+        assert!(
+            named.contains("{ kind: \"Wrap\"; detail: { \"V\": number } }"),
+            "{named}"
+        );
+    }
+
+    /// A unit crosses as undefined on the ordinary serializer path and as
+    /// null on the JSON fallback, so every value position that can hold one
+    /// allows both.
+    #[test]
+    fn a_unit_payload_allows_undefined_or_null() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                Empty(()),
+                Value(u32),
+                Tupled(((), u32)),
+                Listed(Vec<()>),
+                Opted(Option<()>),
+            }
+
+            #[derive(Serialize)]
+            pub struct UnitHolderUnderTest {
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "UnitHolderUnderTest",
+        );
+        assert!(
+            generated.contains("{ \"Empty\": undefined | null }"),
+            "{generated}"
+        );
+        assert!(
+            generated.contains("{ \"Tupled\": [undefined | null, number] }"),
+            "{generated}"
+        );
+        assert!(
+            generated.contains("{ \"Listed\": (undefined | null)[] }"),
+            "{generated}"
+        );
+        assert!(
+            generated.contains("{ \"Opted\": undefined | null }"),
+            "{generated}"
+        );
+        assert!(!generated.contains("void"), "{generated}");
+    }
+
+    /// Inlining a private enum whose surviving payload type shares a caller
+    /// generic parameter's name would silently rebind that reference to the
+    /// parameter. The generator rejects it instead of emitting the capture.
+    #[test]
+    #[should_panic(expected = "would capture")]
+    fn inlining_a_captured_payload_reference_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            pub struct PayloadUnderTest {
+                pub n: u32,
+            }
+
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(PayloadUnderTest),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest<PayloadUnderTest> {
+                pub marker: PayloadUnderTest,
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "would capture")]
+    fn inlining_a_wrapped_captured_payload_reference_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            pub struct PayloadUnderTest {
+                pub n: u32,
+            }
+
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(Vec<PayloadUnderTest>),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest<PayloadUnderTest> {
+                pub marker: PayloadUnderTest,
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    /// A field that merely shares the parameter's name is not a type
+    /// reference and does not block inlining.
+    #[test]
+    fn a_same_name_field_does_not_block_inlining() {
+        let generated = generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum LiteralDetailUnderTest {
+                V { PayloadUnderTest: String },
+            }
+
+            #[derive(Serialize)]
+            pub struct LiteralHolderUnderTest<PayloadUnderTest> {
+                pub detail: LiteralDetailUnderTest,
+            }
+        "#,
+            "LiteralHolderUnderTest",
+        );
+        assert!(
+            generated.contains("detail: { \"V\": { PayloadUnderTest: string } };"),
+            "{generated}"
+        );
+    }
+
+    /// Capture is judged on the TypeScript name the lowering emits. A
+    /// `Bytes` payload becomes `Uint8Array`, so a caller parameter of that
+    /// name captures it even though no Rust spelling matches.
+    #[test]
+    #[should_panic(expected = "would capture")]
+    fn a_mapped_ts_name_captured_by_a_caller_generic_is_rejected() {
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(Bytes),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest<Uint8Array> {
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "would capture")]
+    fn an_aliased_mapped_ts_name_captured_by_a_caller_generic_is_rejected() {
+        type_aliases()
+            .lock()
+            .unwrap()
+            .extend(type_aliases_in("pub type AliasCaptureUnderTest = Vec<u8>;"));
+        generated_type(
+            r#"
+            #[derive(Serialize)]
+            enum DetailUnderTest {
+                V(AliasCaptureUnderTest),
+            }
+
+            #[derive(Serialize)]
+            pub struct HolderUnderTest<Uint8Array> {
+                pub detail: DetailUnderTest,
+            }
+        "#,
+            "HolderUnderTest",
+        );
+    }
+
+    /// Erased Rust names never reach the declaration, so a caller parameter
+    /// sharing their spelling captures nothing.
+    #[test]
+    fn erased_rust_names_do_not_block_inlining() {
+        let source = r#"
+            #[derive(Serialize)]
+            enum DetailVecUnderTest {
+                V(Vec<u32>),
+            }
+
+            #[derive(Serialize)]
+            pub struct VecHolderUnderTest<Vec> {
+                pub detail: DetailVecUnderTest,
+            }
+
+            #[derive(Serialize)]
+            enum DetailStringUnderTest {
+                V(String),
+            }
+
+            #[derive(Serialize)]
+            pub struct StringHolderUnderTest<String> {
+                pub detail: DetailStringUnderTest,
+            }
+        "#;
+        let vec_holder = generated_type(source, "VecHolderUnderTest");
+        assert!(
+            vec_holder.contains("detail: { \"V\": number[] };"),
+            "{vec_holder}"
+        );
+        let string_holder = generated_type(source, "StringHolderUnderTest");
+        assert!(
+            string_holder.contains("detail: { \"V\": string };"),
+            "{string_holder}"
         );
     }
 
