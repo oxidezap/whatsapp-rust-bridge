@@ -109,6 +109,11 @@ const INFO_FLAG_FROM_ME: u32 = 1 << 0;
 const INFO_FLAG_GROUP: u32 = 1 << 1;
 const INFO_FLAG_VIEW_ONCE: u32 = 1 << 2;
 const INFO_FLAG_OFFLINE: u32 = 1 << 3;
+/// Edit origin in the two spare flag bits above the boolean flags. Zero is
+/// absent or unknown; bit pattern 3 is not a value any writer emits.
+const INFO_FLAG_EDIT_ORIGIN_SHIFT: u32 = 4;
+const INFO_FLAG_EDIT_ORIGIN_LEGACY: u32 = 0b01 << INFO_FLAG_EDIT_ORIGIN_SHIFT;
+const INFO_FLAG_EDIT_ORIGIN_SECRET: u32 = 0b10 << INFO_FLAG_EDIT_ORIGIN_SHIFT;
 
 /// Cross-batch string table for the message transport, holding the values the
 /// host has already materialized. Addresses, push names and edit attributes
@@ -538,6 +543,17 @@ impl MessageWireBatch {
         }
         if info.is_offline {
             flags |= INFO_FLAG_OFFLINE;
+        }
+        // Absent and unknown origins write zero bits. The edit attribute on
+        // the same record never supplies one.
+        match inbound.edit_origin {
+            Some(wacore::types::message::MessageEditOrigin::Legacy) => {
+                flags |= INFO_FLAG_EDIT_ORIGIN_LEGACY;
+            }
+            Some(wacore::types::message::MessageEditOrigin::SecretValidated) => {
+                flags |= INFO_FLAG_EDIT_ORIGIN_SECRET;
+            }
+            _ => {}
         }
 
         let chat = self.strings.cache_jid(&source.chat) as f64;
@@ -1226,7 +1242,7 @@ mod tests {
     use std::sync::Arc;
     use wasm_bindgen_test::wasm_bindgen_test as test;
     use whatsapp_rust::wacore::types::events::InboundMessage;
-    use whatsapp_rust::wacore::types::message::{EditAttribute, MessageInfo};
+    use whatsapp_rust::wacore::types::message::{EditAttribute, MessageEditOrigin, MessageInfo};
     use whatsapp_rust::waproto::whatsapp::Message;
 
     /// The table's entries, in slot order, as the host would materialize them.
@@ -1302,6 +1318,46 @@ mod tests {
         assert_eq!(second_record[4], 6.0); // id "WIRE-2" inline
         assert_eq!(second_record[5], 3.0); // pushName deduplicated
         assert_eq!(second_record[8], 0.0); // unavailableRequestId absent
+    }
+
+    /// Edit origin rides the two spare INFO flag bits. Absent stays zero,
+    /// including on a record that carries an edit attribute: an origin is
+    /// never inferred from the edit itself.
+    #[test]
+    fn edit_origin_rides_the_info_flags_and_absent_stays_zero() {
+        let mut batch = MessageWireBatch::default();
+        for (id, origin, edit) in [
+            ("EDIT-LEGACY", Some(MessageEditOrigin::Legacy), true),
+            (
+                "EDIT-SECRET",
+                Some(MessageEditOrigin::SecretValidated),
+                true,
+            ),
+            ("EDIT-UNKNOWN", None, true),
+            ("PLAIN", None, false),
+        ] {
+            let mut info = MessageInfo::default();
+            info.source.chat = "5511999@s.whatsapp.net".parse().expect("valid chat jid");
+            info.source.sender = "5511999@s.whatsapp.net".parse().expect("valid sender jid");
+            info.id = id.into();
+            info.push_name = "Peer".into();
+            if edit {
+                info.edit = EditAttribute::MessageEdit;
+            }
+            let inbound = InboundMessage::builder()
+                .message(Arc::new(Message::default()))
+                .info(Arc::new(info))
+                .maybe_edit_origin(origin)
+                .build();
+            batch.push(&inbound).expect("push packs the record");
+        }
+        let origin_bits = |index: usize| {
+            batch.info_records[index * MESSAGE_WIRE_INFO_RECORD_WIDTH + 7] as u32 & 0b11_0000
+        };
+        assert_eq!(origin_bits(0), 0b01_0000, "legacy");
+        assert_eq!(origin_bits(1), 0b10_0000, "secret_validated");
+        assert_eq!(origin_bits(2), 0, "edit without an origin stays absent");
+        assert_eq!(origin_bits(3), 0, "plain message stays absent");
     }
 
     /// The point of the change: a second batch from the same chat defines

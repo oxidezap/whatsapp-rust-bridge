@@ -172,7 +172,7 @@ export interface CallAudioCodec {
   rate: number;
 }
 
-/** An incoming call we were ringing for was resolved on ANOTHER of our devices (multi-device): the caller dismissed this device with a `<terminate reason="accepted_elsewhere"|"rejected_elsewhere">`. Distinct from [`MissedCall`] (a genuinely unanswered call) so a consumer can render "answered on another device" instead of a missed call. Mirrors WA Web's AcceptedElsewhere / Rejected outcomes. */
+/** An incoming call was resolved on ANOTHER of our devices (multi-device). Two wire forms carry the same fact: the caller dismisses a device we were ringing on with a `<terminate reason="accepted_elsewhere"|"rejected_elsewhere">`, or the offer itself arrives already ended (`is_call_ended="1"`) with that `terminate_reason` -- the record of a call another device dealt with while this one was offline. Distinct from [`MissedCall`] (a genuinely unanswered call) so a consumer can render "answered on another device" instead of a missed call. Mirrors WA Web's AcceptedElsewhere / Rejected outcomes. */
 export interface CallEndedElsewhere {
   from: Jid;
   /** The call id (from the `<offer>` action); distinct from the `<call>` stanza id. */
@@ -302,6 +302,40 @@ export interface ChatPresenceUpdate {
   source: MessageSource;
   state: ChatActivity;
 }
+
+/** A shared chat theme: an optional bubble color scheme and/or wallpaper.  Either half may be absent. What a receiver does with an omitted half — keep the current value or reset it — is not verified against a live client, so a partial theme is sent exactly as constructed; callers who want a deterministic result should set both halves.  `color_scheme_id` is an opaque catalog string from the official clients (for example `"Default-Blue@Minimal"`, `"Royal-Blue@Tonal"` or `"Emerald"`). It is deliberately not a closed enum: the catalog is server/client-defined and grows without a protocol change, so any non-empty string is accepted and passed through verbatim. */
+export interface ChatTheme {
+  color_scheme_id?: string | null;
+  wallpaper?: ChatWallpaper | null;
+}
+
+/** Payload for [`Event::ChatThemeUpdate`]: a shared-theme change in a DM or group, as set by `sender` for everyone in `chat`.  This is the whole inbound surface of the feature: official clients render the "X changed the theme" system message locally from the setting, so a consumer that wants that line synthesizes it from this event. The client keeps no theme state of its own; applying, ordering (by `setting_timestamp_ms`) and persisting the theme is the consumer's job, as is deciding what a partial theme (only one half present) preserves. */
+export interface ChatThemeUpdate {
+  /** The DM or group whose shared theme changed. */
+  chat: Jid;
+  /** Who set it: the peer in a DM, the participant in a group, or this account (see `is_from_me`) when another of its devices did. */
+  sender: Jid;
+  /** ID of the protocol message that carried the setting. */
+  message_id: string;
+  /** When the stanza was sent, per its envelope. */
+  timestamp: number;
+  /** `settingTimestampMs` exactly as carried; `None` when the sender omitted it. This is the ordering key between competing changes, not a receipt time. */
+  setting_timestamp_ms?: number | string | null;
+  /** The sender cleared the shared theme. `theme` is `None` in that case even if the setting also carried theme halves. */
+  clear_theme: boolean;
+  /** The new theme; `None` on a clear, and also when the setting carried no usable color scheme or wallpaper. */
+  theme?: ChatTheme | null;
+  /** Whether this account sent the change (from any of its devices). */
+  is_from_me: boolean;
+}
+
+/** The wallpaper half of a [`ChatTheme`], mirroring the proto oneof. */
+export type ChatWallpaper =
+  | { "Default": { doodle_enabled: boolean } }
+  | { "Solid": { background_light_argb: number; background_dark_argb: number; doodle_enabled: boolean; doodle_light_argb?: number | null; doodle_dark_argb?: number | null } }
+  | { "Stock": { stock_image_id: string; dim_level?: number | null } }
+  | { "Custom": { direct_path: string; file_enc_sha256: Uint8Array; file_sha256: Uint8Array; dim_level?: number | null } }
+  | { "Animated": { animated_wallpaper_id: string; dim_level?: number | null } };
 
 /** A chat's messages were cleared (kept) on a linked device. */
 export interface ClearChatUpdate {
@@ -637,7 +671,7 @@ export interface Disconnected {
 
 export type EditAttribute = "" | "1" | "2" | "3" | "7" | "8" | string;
 
-/** Which terminal outcome another of our devices reached for a call we were ringing for. */
+/** Which terminal outcome another of our devices reached for an incoming call. */
 export type ElsewhereOutcome = "accepted" | "rejected";
 
 /** Payload of [`Event::EncDecryptFailed`]: one `<enc>` of a stanza that produced no plaintext, and why.  The failing half of what [`DecryptedPayload`] reports for the succeeding half, at the same granularity and under the same numbering. A stanza can carry one `<enc>` per device; without a per-node signal a consumer watching decryption can say *this `<enc>` produced these bytes* but not *this `<enc>` failed for this reason*, and on a fan-out not even which one failed.  Reasons to want it: attributing a failure inside a fan-out, driving a retry or resync policy off the reason, and measuring session health per peer rather than per message.  # What it does not say  - **It is not a display signal.** Whether to show the user a placeholder is [`Event::UndecryptableMessage`], which is per *message*, deduplicated by `(chat, id)`, and carries the server's `decrypt-fail` hint. This event is per `<enc>`, is not deduplicated, and answers a different question. - **It is not a loss report.** Most reasons are recoverable — the client may already have asked the sender to resend — and this event says nothing about whether a retry went out or whether one succeeded later. - **It repeats.** A redelivered stanza that fails again emits it again, once per `<enc>` per delivery. Correlate on `info.id` if you want at-most-once. - **A duplicate is not a failure.** An `<enc>` the server redelivered that this device already processed emits neither this nor [`DecryptedPayload`]: its plaintext was reported the first time round, and calling that a failure would put two meanings in one event. The silence covers the duplicate `<enc>` itself and nothing more: a stanza whose session `<enc>` were duplicates and nothing else has its `skmsg` decrypted normally, and one where a duplicate arrives beside an `<enc>` that genuinely failed skips that `skmsg` on every delivery — so the skip is reported as [`NotAttempted`](EncDecryptFailureReason::NotAttempted), because no delivery ever produced its plaintext. - **Order is `enc_index`, not arrival.** The client decrypts a stanza's `<enc>` nodes in per-kind passes (session, then group, then bot), so neither these events nor [`DecryptedPayload`]s arrive in stanza order, and a failure for a later `<enc>` can precede a success for an earlier one. Within one stanza both kinds come from the same receive task, so they are totally ordered relative to each other — just not by position.  Gated by `Client::acquire_enc_decrypt_failed_forwarding()`: nothing is emitted, and nothing is built, while no consumer holds a lease. */
@@ -668,7 +702,10 @@ export interface EnvironmentBound<T> {
 export interface FavoriteStickerUpdate {
   /** WA Web's sticker `filehash` (the index key): the base64 SHA-256 of the decrypted sticker file. */
   filehash: string;
+  /** The mutation's action time when carried and representable, otherwise the local dispatch time. Absence never reads as the epoch here; use `action_timestamp` when the distinction matters. */
   timestamp: number;
+  /** The mutation's timestamp converted without a fallback. `None` when absent or outside `Timestamp`'s range; explicit zero is `Some` of the Unix epoch. This is not a server receipt time and does not classify a mutation as replayed or live. See `from_full_sync` for whether the event was dispatched during a full sync. */
+  action_timestamp?: number | null;
   /** `is_favorite` plus the media fields (`direct_path`, `media_key`, `file_enc_sha256`, `mimetype`, `width`, `height`) needed to download a newly favorited sticker. */
   action: import('./proto-types').proto.SyncActionValue.IStickerAction;
   from_full_sync: boolean;
@@ -915,6 +952,8 @@ export interface InboundMessage {
   ephemeral_expiration?: number | null;
   /** Parent post key when `message` is a decrypted CAG channel comment (`enc_comment_message`). The inner `Message` proto has no slot for the threading link, so it surfaces here. Boxed: rare. */
   comment_target?: import('./proto-types').proto.IMessageKey | null;
+  /** Set when `message` is a message edit: whether it was authenticated by the parent's message secret or arrived as a legacy protocol edit authorized from the envelope. `None` for non-edits, and for an edit replayed from a journal row written before this marker existed: that origin is unknown, not legacy-authorized, so the consumer must not apply it on this marker's say-so.  Legacy edits/revokes are dropped before dispatch when the envelope proves them unauthorized (wrong author, admin action outside group/newsletter, forwarded, outside the window when the parent time is retained). What only a message store can prove remains the consumer's obligation before applying one: that the parent exists with that author, type and forwarded flag, its exact event time for the window when it was not retained here, and the sender's current admin standing for an admin edit/revoke. */
+  edit_origin?: MessageEditOrigin | null;
 }
 
 export interface IncomingCall {
@@ -933,6 +972,8 @@ export interface IncomingCall {
   offline: boolean;
   /** The `<offer>` carried `is_call_ended="1"`: the server's record of a call that has already ended, not a live one. WA Web routes it as stale and never rings it (`WAWebVoipIncomingOfferRoute`). */
   call_ended?: boolean;
+  /** Why the already-ended offer ended: the `<offer>`'s `terminate_reason`, or the one on its `<terminate_hint>` child when present (WA Web's offer parser reads the hint first). `accepted_elsewhere`/`rejected_elsewhere` mean another of this account's devices dealt with the call, so ingress surfaces [`CallEndedElsewhere`] instead of a missed call -- the same outcome the live `<terminate reason=...>` form produces. `None` on a live offer and when the server attached no reason. */
+  terminate_reason?: string | null;
   /** Seconds the stanza waited in the server's offline queue: the `<call>` wrapper's `e` attribute. WA Web reads it as a time and names the parsed value `queuedMs` (`WAWebVoipCallOfferStanzaParser`); it is not a timestamp. `None` when absent, which WA Web treats as zero. */
   queued_secs?: number | string | null;
   action: CallAction;
@@ -1088,6 +1129,9 @@ export interface MessageBatch {
 }
 
 export type MessageCategory = "" | "peer" | string;
+
+/** How an inbound message edit was authenticated before dispatch.  A secret-encrypted edit is bound to the parent author by the parent's message secret and checked against the edit window before it is re-wrapped into the legacy `protocol_message.edited_message` shape; a legacy edit arrives as that shape directly and is authorized from the envelope (author/admin, target chat, window when the parent time is retained). The two are indistinguishable in the proto alone, hence this marker on [`InboundMessage`](super::events::InboundMessage). */
+export type MessageEditOrigin = "legacy" | "secret_validated";
 
 export interface MessageInfo {
   /** The original envelope was a top-level non-newsletter `<status>`. This does not change the sender or chat into a direct-message address. */
@@ -1329,6 +1373,18 @@ export type NormalizedGroupActionType = "create" | "add" | "delete" | "remove" |
 /** Internal normalized values from WAWebRequestMethodType, distinct from wire request_method strings used by the established public adapter enum. */
 export type NormalizedMembershipRequestMethod = "NonAdminAdd" | "InviteLink" | "LinkedGroupJoin";
 
+/** A WhatsApp Business contact note was created, edited, or deleted on a linked device (`note_edit`, `NoteEditAction`).  Deletion is the same mutation with `action.deleted == Some(true)`, not a syncd `Remove`, so a consumer must check that flag rather than assume the event always describes a live note. The chat the note belongs to is `action.chat_jid`; `id` is the index key identifying the note itself. */
+export interface NoteEditUpdate {
+  /** The note's identifier (the index key, not a JID). */
+  id: string;
+  /** The mutation's action time when carried and representable, otherwise the local dispatch time. Absence never reads as the epoch here; use `action_timestamp` when the distinction matters. */
+  timestamp: number;
+  /** The mutation's timestamp converted without a fallback. `None` when absent or outside `Timestamp`'s range; explicit zero is `Some` of the Unix epoch. This is not a server receipt time and does not classify a mutation as replayed or live. See `from_full_sync` for whether the event was dispatched during a full sync. */
+  action_timestamp?: number | null;
+  action: import('./proto-types').proto.SyncActionValue.INoteEditAction;
+  from_full_sync: boolean;
+}
+
 /** The `type` attribute of an incoming `<notification>`.  Every value WA Web routes. This client handles a subset and forwards the rest as a raw event, so a variant here is a value the protocol carries, not a promise that anything acts on it. */
 export type NotificationType = "account_sync" | "biz_thread_data" | "biz_thread_data_bulk" | "business" | "companion_reg_refresh" | "contacts" | "crsc_continuation" | "devices" | "digital_commerce_subscription" | "disappearing_mode" | "encrypt" | "fb:update" | "hosted" | "link_code_companion_reg" | "mediaretry" | "mex" | "newsletter" | "passkey_prologue_request" | "pay" | "picture" | "privacy_token" | "psa" | "registration" | "server" | "server_sync" | "status" | "w:gp2" | "w:growth" | "waffle";
 
@@ -1506,7 +1562,10 @@ export type PushPriority = "high" | "high_force";
 export interface QuickReplyUpdate {
   /** The quick reply's identifier (the index key, not a JID). */
   id: string;
+  /** The mutation's action time when carried and representable, otherwise the local dispatch time. Absence never reads as the epoch here; use `action_timestamp` when the distinction matters. */
   timestamp: number;
+  /** The mutation's timestamp converted without a fallback. `None` when absent or outside `Timestamp`'s range; explicit zero is `Some` of the Unix epoch. This is not a server receipt time and does not classify a mutation as replayed or live. See `from_full_sync` for whether the event was dispatched during a full sync. */
+  action_timestamp?: number | null;
   action: import('./proto-types').proto.SyncActionValue.IQuickReplyAction;
   from_full_sync: boolean;
 }
@@ -1630,7 +1689,10 @@ export interface RelayLatencyReport {
 export interface RemoveRecentStickerUpdate {
   /** WA Web's sticker `filehash` (the index key). */
   filehash: string;
+  /** The mutation's action time when carried and representable, otherwise the local dispatch time. Absence never reads as the epoch here; use `action_timestamp` when the distinction matters. */
   timestamp: number;
+  /** The mutation's timestamp converted without a fallback. `None` when absent or outside `Timestamp`'s range; explicit zero is `Some` of the Unix epoch. This is not a server receipt time and does not classify a mutation as replayed or live. See `from_full_sync` for whether the event was dispatched during a full sync. */
+  action_timestamp?: number | null;
   /** `last_sticker_sent_ts`: WA Web drops its recent entry only when that entry is not newer than this, and unconditionally when it is `None`. */
   action: import('./proto-types').proto.SyncActionValue.IRemoveRecentStickerAction;
   from_full_sync: boolean;
@@ -2005,11 +2067,16 @@ export interface UsyncUserResult {
 
 export type VerificationMethod = "sms" | "voice" | "wa_old" | "flash" | "email_otp";
 
+/** Verification tier from the `verified_level` attribute of a `<verified_name>` node, as sent on usync business answers and message envelopes. WA Web maps a missing or unrecognized value to `unknown`; a value this build does not model is preserved verbatim in `Other`. */
+export type VerifiedLevel = "unknown" | "low" | "high" | string;
+
 /** Verified name certificate information. */
 export interface VerifiedName {
   name?: string | null;
   serial?: string | null;
   issuer?: string | null;
+  /** Verification tier from the node's own `verified_level` attribute, when the stanza carried one. The certificate itself has no level. */
+  verified_level?: VerifiedLevel | null;
   certificate?: Uint8Array | null;
 }
 
@@ -2033,6 +2100,20 @@ export interface WaitingRoomUser {
   jid: Jid;
   pn?: Jid | null;
   state: string;
+}
+
+/** The verified AppState collection version and the progress for one bot. */
+export interface WasaAppStateRevision {
+  version: number | string;
+  progress: { "Mutation": number | string } | "Complete";
+}
+
+export interface WasaRootHistory {
+  /** Root IDs and the sender keys of their retained secret rows. */
+  known: Record<string, string>;
+  /** Omitted root IDs remain revoked even after the secret is pruned. */
+  retired: string[];
+  last_app_state?: WasaAppStateRevision | null;
 }
 "#;
 
@@ -2124,4 +2205,6 @@ pub(crate) const CORE_EVENT_VARIANTS: &[&str] = &[
     "FullHistorySyncOnDemandResponse",
     "ScheduledMessageRevealed",
     "ScheduledMessagePosted",
+    "ChatThemeUpdate",
+    "NoteEditUpdate",
 ];

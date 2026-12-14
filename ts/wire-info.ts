@@ -125,6 +125,12 @@ export interface MessageWireInfo {
   unavailableRequestId?: string;
   /** Raw protocol edit attribute; absent when the attribute was empty. */
   edit?: string;
+  /**
+   * How an edit on this message was authenticated, when the core recorded
+   * one. Absent on non-edits and on edits whose origin is unknown; never
+   * inferred from `edit`.
+   */
+  editOrigin?: "legacy" | "secret_validated";
 }
 
 export const MESSAGE_WIRE_INFO_RECORD_WIDTH = 10;
@@ -142,6 +148,11 @@ const INFO_FLAG_FROM_ME = 1 << 0;
 const INFO_FLAG_GROUP = 1 << 1;
 const INFO_FLAG_VIEW_ONCE = 1 << 2;
 const INFO_FLAG_OFFLINE = 1 << 3;
+/** Edit origin in the two spare flag bits above the boolean flags. Zero is absent or unknown; pattern 3 is not a value any writer emits. */
+const INFO_FLAG_EDIT_ORIGIN_SHIFT = 4;
+const INFO_FLAG_EDIT_ORIGIN_MASK = 0b11 << INFO_FLAG_EDIT_ORIGIN_SHIFT;
+const INFO_FLAG_EDIT_ORIGIN_LEGACY = 0b01 << INFO_FLAG_EDIT_ORIGIN_SHIFT;
+const INFO_FLAG_EDIT_ORIGIN_SECRET_VALIDATED = 0b10 << INFO_FLAG_EDIT_ORIGIN_SHIFT;
 
 /**
  * Byte layout of a message batch, written by `MessageWireBatch::write_flat` in
@@ -464,6 +475,7 @@ export function decodeMessageWireBatch(batch: PackedWireBatch): MessageWireBatch
   for (let i = 0; i < messageCount; i++) {
     const base = i * recordWidth;
     const flags = records[base + INFO_SLOT_FLAGS]!;
+    const editOriginBits = (flags & INFO_FLAG_EDIT_ORIGIN_MASK) >> INFO_FLAG_EDIT_ORIGIN_SHIFT;
     infos[i] = {
       chat: required(records[base + INFO_SLOT_CHAT]!),
       sender: required(records[base + INFO_SLOT_SENDER]!),
@@ -480,6 +492,8 @@ export function decodeMessageWireBatch(batch: PackedWireBatch): MessageWireBatch
       isOffline: (flags & INFO_FLAG_OFFLINE) !== 0,
       unavailableRequestId: inlineOptional(records[base + INFO_SLOT_UNAVAILABLE_REQUEST_ID]!),
       edit: optional(records[base + INFO_SLOT_EDIT]!),
+      editOrigin:
+        editOriginBits === 1 ? "legacy" : editOriginBits === 2 ? "secret_validated" : undefined,
     };
   }
   // The writer has already dropped what it held, so the table goes with this
@@ -581,7 +595,12 @@ export class MessageWireBatchEncoder {
         (info.isFromMe ? INFO_FLAG_FROM_ME : 0) |
         (info.isGroup ? INFO_FLAG_GROUP : 0) |
         (info.isViewOnce ? INFO_FLAG_VIEW_ONCE : 0) |
-        (info.isOffline ? INFO_FLAG_OFFLINE : 0);
+        (info.isOffline ? INFO_FLAG_OFFLINE : 0) |
+        (info.editOrigin === "legacy"
+          ? INFO_FLAG_EDIT_ORIGIN_LEGACY
+          : info.editOrigin === "secret_validated"
+            ? INFO_FLAG_EDIT_ORIGIN_SECRET_VALIDATED
+            : 0);
 
       // Inline values go out in the order the reader consumes them: id, then
       // the request id. Cache order is independent of that.
