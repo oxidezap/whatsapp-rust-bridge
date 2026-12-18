@@ -337,6 +337,11 @@ bridge_events! {
         ScheduledMessageRevealed => "scheduled_message_revealed"     => "ScheduledMessageRevealed",
         ScheduledMessagePosted   => "scheduled_message_posted"       => "ScheduledMessagePosted",
         ChatThemeUpdate          => "chat_theme_update"              => "ChatThemeUpdate",
+        DeviceAgentUpdate        => "device_agent_update"            => "DeviceAgentUpdate",
+        ChatAssignmentUpdate     => "chat_assignment_update"         => "ChatAssignmentUpdate",
+        UsernameSet              => "username_set"                   => "UsernameSet",
+        UsernameDelete           => "username_delete"                => "UsernameDelete",
+        OwnUsernameUpdate        => "own_username_update"            => "OwnUsernameUpdate",
     }
     // Events carrying a protobuf field beside their own. That field crosses in
     // the protobufjs shape its declaration names, keeping an explicit `false` or
@@ -4413,12 +4418,14 @@ mod dispatched_event_tests {
     use whatsapp_rust::wacore::pair_code::PairCodeRejection;
     use whatsapp_rust::wacore::scheduled::ScheduledRevealKey;
     use whatsapp_rust::wacore::types::events::{
-        AppStateSyncFailed, ArchiveUpdate, CallLogSync, ClientExpirationChanged, ContactRemoved,
-        ContactUpdate, DecryptFailMode, DisableLinkPreviewsUpdate, LockChatUpdate,
+        AppStateSyncFailed, ArchiveUpdate, BusinessAgent, CallLogSync, ChatAssignmentUpdate,
+        ClientExpirationChanged, ContactRemoved, ContactUpdate, DecryptFailMode,
+        DeviceAgentUpdate, DisableLinkPreviewsUpdate, LockChatUpdate,
         FullHistorySyncOnDemandResponse, MessageLabelAssociationUpdate, MuteUpdate,
-        ChatThemeUpdate, NoteEditUpdate, PairingCodeError, PairingQrCodesExhausted, PinUpdate,
-        QuickReplyUpdate, ScheduledMessagePosted, ScheduledMessageRevealed, UnavailableType,
-        UndecryptableMessage,
+        ChatThemeUpdate, NoteEditUpdate, OwnUsernameInfo, OwnUsernameUpdate, PairingCodeError,
+        PairingQrCodesExhausted, PinUpdate, QuickReplyUpdate, ScheduledMessagePosted,
+        ScheduledMessageRevealed, UnavailableType, UndecryptableMessage, UsernameDelete,
+        UsernameSet,
     };
     use whatsapp_rust::wacore::types::message::{
         EncMediaType, MessageInfo, PollType, StanzaMessageType,
@@ -5012,6 +5019,179 @@ mod dispatched_event_tests {
             Some("remember this")
         );
         assert!(field(&action, "createdAt").is_undefined());
+    }
+
+    #[test]
+    async fn a_device_agent_update_carries_the_agent_and_omits_it_on_hard_removal() {
+        let (name, data) = deliver(Event::DeviceAgentUpdate(
+            DeviceAgentUpdate::builder()
+                .agent_id("AGENT-1".to_owned())
+                .agent(
+                    BusinessAgent::builder()
+                        .id("AGENT-1".to_owned())
+                        .name("Support".to_owned())
+                        .device_id(0)
+                        .deleted(false)
+                        .is_me(false)
+                        .build(),
+                )
+                .from_full_sync(true)
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "device_agent_update");
+        assert_eq!(
+            field(&data, "agent_id").as_string().as_deref(),
+            Some("AGENT-1")
+        );
+        assert_eq!(field(&data, "from_full_sync").as_bool(), Some(true));
+        let agent = field(&data, "agent");
+        assert_eq!(field(&agent, "id").as_string().as_deref(), Some("AGENT-1"));
+        assert_eq!(
+            field(&agent, "name").as_string().as_deref(),
+            Some("Support")
+        );
+        assert_eq!(field(&agent, "device_id").as_f64(), Some(0.0));
+        assert_eq!(field(&agent, "deleted").as_bool(), Some(false));
+        assert_eq!(field(&agent, "is_me").as_bool(), Some(false));
+
+        let (name, data) = deliver(Event::DeviceAgentUpdate(
+            DeviceAgentUpdate::builder()
+                .agent_id("AGENT-1".to_owned())
+                .from_full_sync(false)
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "device_agent_update");
+        assert!(field(&data, "agent").is_undefined());
+    }
+
+    #[test]
+    async fn a_chat_assignment_update_carries_the_agent_and_omits_it_on_unassignment() {
+        let (name, data) = deliver(Event::ChatAssignmentUpdate(
+            ChatAssignmentUpdate::builder()
+                .chat_jid(jid("100@s.whatsapp.net"))
+                .agent_id("AGENT-1".to_owned())
+                .from_full_sync(false)
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "chat_assignment_update");
+        assert_eq!(
+            field(&field(&data, "chat_jid"), "user")
+                .as_string()
+                .as_deref(),
+            Some("100")
+        );
+        assert_eq!(
+            field(&data, "agent_id").as_string().as_deref(),
+            Some("AGENT-1")
+        );
+        assert_eq!(field(&data, "from_full_sync").as_bool(), Some(false));
+
+        let (name, data) = deliver(Event::ChatAssignmentUpdate(
+            ChatAssignmentUpdate::builder()
+                .chat_jid(jid("100@s.whatsapp.net"))
+                .from_full_sync(true)
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "chat_assignment_update");
+        assert!(field(&data, "agent_id").is_undefined());
+    }
+
+    #[test]
+    async fn a_username_set_carries_the_new_username_and_omits_absent_stanza_fields() {
+        let (name, data) = deliver(Event::UsernameSet(
+            UsernameSet::builder()
+                .lid(jid("100@lid"))
+                .username("some.handle".to_owned())
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "username_set");
+        assert_eq!(
+            field(&field(&data, "lid"), "user").as_string().as_deref(),
+            Some("100")
+        );
+        assert_eq!(
+            field(&data, "username").as_string().as_deref(),
+            Some("some.handle")
+        );
+        assert!(field(&data, "from").is_undefined());
+        assert!(field(&data, "stanza_id").is_undefined());
+        assert!(field(&data, "offline").is_undefined());
+    }
+
+    #[test]
+    async fn a_username_delete_carries_the_display_name_and_omits_it_when_absent() {
+        let (name, data) = deliver(Event::UsernameDelete(
+            UsernameDelete::builder()
+                .lid(jid("100@lid"))
+                .display_name("Some Person".to_owned())
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "username_delete");
+        assert_eq!(
+            field(&field(&data, "lid"), "user").as_string().as_deref(),
+            Some("100")
+        );
+        assert_eq!(
+            field(&data, "display_name").as_string().as_deref(),
+            Some("Some Person")
+        );
+
+        let (name, data) = deliver(Event::UsernameDelete(
+            UsernameDelete::builder().lid(jid("100@lid")).build(),
+        ))
+        .await;
+
+        assert_eq!(name, "username_delete");
+        assert!(field(&data, "display_name").is_undefined());
+    }
+
+    #[test]
+    async fn an_own_username_update_carries_the_settings_under_their_serde_names() {
+        let (name, data) = deliver(Event::OwnUsernameUpdate(
+            OwnUsernameUpdate::builder()
+                .lid(jid("100@lid"))
+                .info(
+                    OwnUsernameInfo::builder()
+                        .username("synthetic.self".to_owned())
+                        .state("ACTIVE".to_owned())
+                        .key("AB12CD".to_owned())
+                        .context("REVOKED".to_owned())
+                        .build(),
+                )
+                .build(),
+        ))
+        .await;
+
+        assert_eq!(name, "own_username_update");
+        assert_eq!(
+            field(&field(&data, "lid"), "user").as_string().as_deref(),
+            Some("100")
+        );
+        let info = field(&data, "info");
+        assert_eq!(
+            field(&info, "username").as_string().as_deref(),
+            Some("synthetic.self")
+        );
+        assert_eq!(field(&info, "state").as_string().as_deref(), Some("ACTIVE"));
+        assert_eq!(field(&info, "pin").as_string().as_deref(), Some("AB12CD"));
+        assert!(field(&info, "key").is_undefined());
+        assert_eq!(
+            field(&info, "context").as_string().as_deref(),
+            Some("REVOKED")
+        );
+        assert!(field(&data, "from").is_undefined());
     }
 
     #[test]

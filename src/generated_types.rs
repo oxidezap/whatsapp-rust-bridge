@@ -89,6 +89,16 @@ export type BotSectionType = "all" | "category" | "featured" | string;
 /** Colour scheme a `<theme>` block applies to. */
 export type BotThemeMode = "dark" | "light" | string;
 
+/** A linked WhatsApp Business agent. */
+export interface BusinessAgent {
+  id: string;
+  name: string;
+  /** None when the agent record has no device ID. Zero is the primary device. */
+  device_id?: number | null;
+  deleted: boolean;
+  is_me: boolean;
+}
+
 export type BusinessHourMode = "open_24h" | "specific_hours" | "appointment_only" | string;
 
 /** Parsed `<notification type="business">` stanza. */
@@ -256,6 +266,13 @@ export type CatalogNonceStatus = "Success" | "RecoveryRequired";
 
 /** Activity within one chat, independently of global availability.  Serde names describe activity, not literal stanza tags. Recording audio projects to `<composing media="audio"/>`; idle projects to `<paused/>`. */
 export type ChatActivity = "typing" | "recording_audio" | "idle";
+
+export interface ChatAssignmentUpdate {
+  chat_jid: Jid;
+  /** None on unassignment. */
+  agent_id?: string | null;
+  from_full_sync: boolean;
+}
 
 /** A chat label definition materialized from the `regular` app-state collection. */
 export interface ChatLabel {
@@ -531,6 +548,13 @@ export interface Device {
   server_client_expiration?: ServerClientExpiration | null;
   /** true means the account's `readreceipts` privacy is `none`, so DM read/played receipts go out as `*-self` (which don't notify the sender). Persisted so the value is known on reconnect before the privacy fetch completes; `false` (WA default `all`) sends plain `read`/`played`. */
   read_receipts_disabled: boolean;
+}
+
+export interface DeviceAgentUpdate {
+  agent_id: string;
+  /** None on hard removal. Soft deletes retain the agent. */
+  agent?: BusinessAgent | null;
+  from_full_sync: boolean;
 }
 
 /** Device element from notification.  Wire format: ```xml <device jid="185169143189667:75@lid" key-index="2" lid="..."/> ```  Device ID is extracted from the JID's device part (e.g., 75 from "user:75@lid").  Per WhatsApp Web: if both `jid` and `lid` attributes are present, the device IDs must match or the notification is rejected. */
@@ -893,6 +917,10 @@ export interface GroupRoutingInfo {
   is_community_announce?: boolean | null;
   /** LID→PN mappings, sorted by the LID user part, looked up by binary search. Used for device queries, since LID usync requests may not work reliably.  A sorted slice rather than a `HashMap`: a 1024-member group needs 2048 hashbrown buckets, so roughly half the map's bytes were empty slots, and the entries are read far more often than they are written (member changes arrive on notifications; lookups run once per participant per send). Serialized as the `lid_to_pn_map` object the previous layout wrote, so the persisted `group_metadata` blob is unchanged. */
   lid_to_pn_map: Record<string, Jid>;
+  /** Counterpart of the identity of one publication of this snapshot. Constructors mint a fresh identity, clones keep the identity of the publication they copy, and a decoded value carries the identity its bytes were written with, so a reread from a serializing cache still names the same publication. Zero means the bytes predate the field. Serialized so it survives the custom cache round trip, it is an additive optional field that older decoders ignore and older blobs omit. */
+  publication_token?: number | string;
+  /** Per-process namespace part of the publication identity. A counter alone repeats in every process and after every restart, and a shared cache can hold publications from several of them. Zero means the bytes carry a legacy counter with no namespace, or no identity at all when the counter is also zero. Callers that only have the decoded bytes must not trust a zero namespace the way they trust a minted one. */
+  publication_namespace?: number | string;
 }
 
 export type GroupUnlinkKind = "sub_group_unlink" | "parent_group_unlink" | "sibling_group_unlink" | "delete_parent_group_unlink" | "integrity_parent_group_unlink" | "integrity_sub_group_unlink";
@@ -1174,6 +1202,8 @@ export interface MessageInfo {
   peer_recipient_pn?: Jid | null;
   /** Broadcast-contact-list recipients from `<participants><to jid>` on an incoming broadcast/status stanza. Populated only for broadcasts; used to validate a `deviceSentMessage.phash` (WA Web `validateBclHash`). Empty otherwise. */
   bcl_participants?: Jid[];
+  /** Usernames the envelope carried. Boxed: most messages carry none. Read them through [`sender_username`](Self::sender_username) and [`recipient_username`](Self::recipient_username). */
+  usernames?: MessageUsernames | null;
 }
 
 /** A label was associated with or removed from a single message on a linked device (`label_message`). `action.labeled == Some(true)` means the label was added. */
@@ -1203,6 +1233,14 @@ export interface MessageSource {
   recipient_alt?: Jid | null;
   broadcast_list_owner?: Jid | null;
   recipient?: Jid | null;
+}
+
+/** Usernames named on a `<message>` envelope. Each is the bare handle, without the display-only `@`. */
+export interface MessageUsernames {
+  /** Username of [`MessageSource::sender`]: `username` on a one-to-one or Status message, `participant_username` on a group or broadcast-list message (`WAWebHandleMsgParser`, `WAWebLearnUsernamesFromIncomingMsg`). */
+  sender?: string | null;
+  /** Username of the peer on our own one-to-one message synced from another device, from `peer_recipient_username`. */
+  recipient?: string | null;
 }
 
 /** MEX GraphQL error extensions. */
@@ -1409,6 +1447,32 @@ export interface OfflineSyncPreview {
   receipts: number;
   calls: number;
   statuses: number;
+}
+
+/** This account's username settings, as an account-sync notification carries them. A `None` username or key means it was removed. */
+export interface OwnUsernameInfo {
+  /** The handle, without the display-only `@`. */
+  username?: string | null;
+  /** `ACTIVE` or `RESERVED`. */
+  state?: string | null;
+  /** The username key that guards lookups of this account by handle. */
+  pin?: string | null;
+  /** Why the settings changed. WhatsApp Web treats `REVOKED` as the server taking the username away. */
+  context?: string | null;
+}
+
+/** Payload for [`Event::OwnUsernameUpdate`].  From `data.xwa2_notify_wa_user`. Emitted only when its `lid_jid` is this account's own LID, the check `WAWebMexUsernameAccountSyncNotificationHandler` makes before applying it. */
+export interface OwnUsernameUpdate {
+  /** This account's LID, as the notification named it. */
+  lid: Jid;
+  /** The new settings. `None` when the server left them out: WhatsApp Web then fetches them, which `client.mex().get_username()` does here. */
+  info?: OwnUsernameInfo | null;
+  /** Source of the notification, if present. */
+  from?: Jid | null;
+  /** Transport stanza ID, if present. */
+  stanza_id?: string | null;
+  /** Verbatim backlog marker, if present. */
+  offline?: string | null;
 }
 
 /** How the server refused a pair-code request, as a matchable status.  The five named variants are the complete set WA Web's own response parser accepts (`WASmaxInMdIqMixinErrors.parseIqMixinErrors`, reached from `WASmaxInMdCompanionHelloResponseError`); anything else makes its RPC throw "unknown error". They exist so a consumer can branch on the refusal instead of matching the formatted message, which is not a stable surface.  Both stages report through this, though they were read off `companion_hello` and the `companion_finish` parser is narrower — `WASmaxInMdCompanionFinishErrors` admits only `bad-request` and `internal-server-error`, and WA Web shows its generic failure for anything else. A code outside that pair is still classified here rather than discarded: what a consumer does about a refusal follows from the code, which is one namespace across both requests, and answering "nothing was refused" to a refusal we can read would be worse than naming it.  The numbers are the `code` attribute, and each is the enum's whole wire form — [`code()`](Self::code) is what `Serialize` emits and what `From<i32>` reads back. WA Web pairs each code with a literal `text` (`429`/`rate-overlimit`, `452`/`feature-not-available`, …) and rejects a response whose two disagree, so construct these through [`from_server`](Self::from_server) rather than from a code alone: it is the only constructor that sees both attributes, and the only one that can decline to classify.  WA Web branches on exactly two of them (`DevicePhoneNumberCodeScreen`, on `CompanionHelloError.type.name`): [`RateOverlimit`](Self::RateOverlimit) becomes "too many attempts, try again later" and [`FeatureNotAvailable`](Self::FeatureNotAvailable) becomes "not available to you yet, link with QR code instead". The rest share a generic "try again or link with the QR code". In every case it resets the linking flow and waits for the person to act — it never retries on its own, and never reads the `backoff` hint, so treat that value as the server's advice rather than a schedule WA Web is known to follow. Wire codes: 400=BadRequest, 403=Forbidden, 429=RateOverlimit, 452=FeatureNotAvailable, 500=InternalServerError */
@@ -1873,6 +1937,34 @@ export interface UserStatusMuteUpdate {
   from_full_sync: boolean;
 }
 
+/** Payload for [`Event::UsernameDelete`].  From `data.xwa2_notify_username_delete`, as `WAWebMexUsernameUpdateNotificationHandler.mexHandleUsernameDelete` reads it. */
+export interface UsernameDelete {
+  /** The account that removed its username. */
+  lid: Jid;
+  /** The name WhatsApp shows for the account now that it has no username, when the server sent one. */
+  display_name?: string | null;
+  /** Source of the notification, if present. */
+  from?: Jid | null;
+  /** Transport stanza ID, if present. */
+  stanza_id?: string | null;
+  /** Verbatim backlog marker, if present. */
+  offline?: string | null;
+}
+
+/** Payload for [`Event::UsernameSet`].  From `data.xwa2_notify_username_on_change`, as `WAWebMexUsernameUpdateNotificationHandler.mexHandleUsernameChange` reads it. */
+export interface UsernameSet {
+  /** The account whose username changed. */
+  lid: Jid;
+  /** The new username, without the display-only `@`. */
+  username: string;
+  /** Source of the notification, if present. */
+  from?: Jid | null;
+  /** Transport stanza ID, if present. */
+  stanza_id?: string | null;
+  /** Verbatim backlog marker, if present. */
+  offline?: string | null;
+}
+
 /** Addressing mode used by the contact subprotocol. */
 export type UsyncAddressingMode = "pn" | "lid";
 
@@ -2207,4 +2299,9 @@ pub(crate) const CORE_EVENT_VARIANTS: &[&str] = &[
     "ScheduledMessagePosted",
     "ChatThemeUpdate",
     "NoteEditUpdate",
+    "DeviceAgentUpdate",
+    "ChatAssignmentUpdate",
+    "UsernameSet",
+    "UsernameDelete",
+    "OwnUsernameUpdate",
 ];
