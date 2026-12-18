@@ -31,7 +31,10 @@ import { packedContents } from "./pack";
 // a WASM increase of 418,992 bytes across the SDK update. The budget
 // keeps the same 65,536 bytes of headroom for rebuild variance above
 // the measured package size.
-const MAX_UNPACKED_BYTES = 9_512_662;
+// SDK pin 9fdc1c9 measures 10,197,270 bytes unpacked in CI run
+// 50406910834. The budget keeps the same 65,536 bytes of headroom above
+// that measurement.
+const MAX_UNPACKED_BYTES = 10_262_806;
 
 const { files, unpackedSize: total } = packedContents();
 
