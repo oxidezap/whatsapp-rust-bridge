@@ -341,7 +341,6 @@ bridge_events! {
         ChatAssignmentUpdate     => "chat_assignment_update"         => "ChatAssignmentUpdate",
         UsernameSet              => "username_set"                   => "UsernameSet",
         UsernameDelete           => "username_delete"                => "UsernameDelete",
-        OwnUsernameUpdate        => "own_username_update"            => "OwnUsernameUpdate",
     }
     // Events carrying a protobuf field beside their own. That field crosses in
     // the protobufjs shape its declaration names, keeping an explicit `false` or
@@ -398,6 +397,10 @@ bridge_events! {
         // `{ secs, nanos }`, and this bridge crosses one as whole seconds.
         PairingCodeError               => "pairing_code_error"              => "PairingCodeError",
         FullHistorySyncOnDemandResponse => "full_history_sync_on_demand_response" => "FullHistorySyncOnDemandResponse",
+        // The username lookup key stays on the explicit getUsername read. This
+        // passive event omits it, so a host that logs whole events does not
+        // retain the key by default.
+        OwnUsernameUpdate        => "own_username_update"            => "{ lid: Jid; info?: { username?: string | null; state?: string | null; context?: string | null } | null; from?: Jid | null; stanza_id?: string | null; offline?: string | null }",
     }
 }
 
@@ -2006,6 +2009,15 @@ fn event_to_js_special(event: &Event) -> Result<JsValue, JsValue> {
             }
             js_sys::Reflect::set(&d, &"error".into(), &error.error.as_str().into())?;
             ("pairing_code_error", d.into())
+        }
+        Event::OwnUsernameUpdate(update) => {
+            let data = crate::proto::to_js_value(update)?;
+            let info = js_sys::Reflect::get(&data, &interned("info"))?;
+            if !info.is_undefined() && !info.is_null() {
+                let info = info.unchecked_into::<js_sys::Object>();
+                js_sys::Reflect::delete_property(&info, &interned("pin"))?;
+            }
+            ("own_username_update", data)
         }
         Event::FullHistorySyncOnDemandResponse(response) => {
             let data = crate::proto::to_js_value(response)?;
@@ -5185,13 +5197,24 @@ mod dispatched_event_tests {
             Some("synthetic.self")
         );
         assert_eq!(field(&info, "state").as_string().as_deref(), Some("ACTIVE"));
-        assert_eq!(field(&info, "pin").as_string().as_deref(), Some("AB12CD"));
+        assert!(
+            !js_sys::Reflect::has(&info, &"pin".into()).unwrap(),
+            "the lookup key stays off the passive event"
+        );
         assert!(field(&info, "key").is_undefined());
         assert_eq!(
             field(&info, "context").as_string().as_deref(),
             Some("REVOKED")
         );
         assert!(field(&data, "from").is_undefined());
+
+        let (name, data) = deliver(Event::OwnUsernameUpdate(
+            OwnUsernameUpdate::builder().lid(jid("100@lid")).build(),
+        ))
+        .await;
+
+        assert_eq!(name, "own_username_update");
+        assert!(field(&data, "info").is_undefined());
     }
 
     #[test]
