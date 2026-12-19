@@ -473,7 +473,11 @@ pub enum AssignedChatsIfCompleteResult {
 /// is deliberately absent: uploaded wallpapers enter through
 /// `setChatThemeCustomImage`, never through a preset the caller composed.
 #[derive(Debug, Clone, Deserialize, Tsify)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum ChatWallpaperInput {
     #[serde(rename = "default")]
     Default { doodle_enabled: bool },
@@ -488,12 +492,12 @@ pub enum ChatWallpaperInput {
     #[serde(rename = "stock")]
     Stock {
         stock_image_id: String,
-        dim_level: Option<f32>,
+        dim_level: Option<f64>,
     },
     #[serde(rename = "animated")]
     Animated {
         animated_wallpaper_id: String,
-        dim_level: Option<f32>,
+        dim_level: Option<f64>,
     },
 }
 
@@ -530,14 +534,14 @@ impl From<ChatWallpaperInput> for whatsapp_rust::features::ChatWallpaper {
                 dim_level,
             } => whatsapp_rust::features::ChatWallpaper::Stock {
                 stock_image_id,
-                dim_level,
+                dim_level: dim_level.map(|level| level as f32),
             },
             ChatWallpaperInput::Animated {
                 animated_wallpaper_id,
                 dim_level,
             } => whatsapp_rust::features::ChatWallpaper::Animated {
                 animated_wallpaper_id,
-                dim_level,
+                dim_level: dim_level.map(|level| level as f32),
             },
         }
     }

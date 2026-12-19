@@ -31,6 +31,22 @@ pub(super) fn catalog() -> Vec<Operation> {
             evaluation: Evaluation::AwaitFallible,
             admission: Admission::Online,
             call: parse_quote!(async {
+                // Check the f64 dim level before any f32 conversion: a
+                // value just above 1 must be refused, not rounded to 1.
+                let dim_invalid = match &theme.wallpaper {
+                    Some(crate::result_types::ChatWallpaperInput::Stock { dim_level, .. })
+                    | Some(crate::result_types::ChatWallpaperInput::Animated {
+                        dim_level, ..
+                    }) => dim_level
+                        .is_some_and(|level| !level.is_finite() || !(0.0..=1.0).contains(&level)),
+                    _ => false,
+                };
+                if dim_invalid {
+                    return Err(crate::errors::invalid_arg(
+                        "dimLevel",
+                        "dim level must be a finite number between 0 and 1",
+                    ));
+                }
                 client
                     .chat_themes()
                     .set(target, theme.into())
@@ -91,6 +107,14 @@ pub(super) fn catalog() -> Vec<Operation> {
             evaluation: Evaluation::AwaitFallible,
             admission: Admission::Online,
             call: parse_quote!(async {
+                if dim_level
+                    .is_some_and(|level| !level.is_finite() || !(0.0..=1.0).contains(&level))
+                {
+                    return Err(crate::errors::invalid_arg(
+                        "dimLevel",
+                        "dim level must be a finite number between 0 and 1",
+                    ));
+                }
                 client
                     .chat_themes()
                     .set_custom_image(

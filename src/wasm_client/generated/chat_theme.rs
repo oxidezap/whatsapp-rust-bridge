@@ -19,6 +19,24 @@ impl WasmWhatsAppClient {
                 let theme = from_js_input::<crate::result_types::ChatThemeInput>("theme", theme)?;
                 let client = operation_client.online().await?;
                 async {
+                    let dim_invalid = match &theme.wallpaper {
+                        Some(crate::result_types::ChatWallpaperInput::Stock {
+                            dim_level, ..
+                        })
+                        | Some(crate::result_types::ChatWallpaperInput::Animated {
+                            dim_level,
+                            ..
+                        }) => dim_level.is_some_and(|level| {
+                            !level.is_finite() || !(0.0..=1.0).contains(&level)
+                        }),
+                        _ => false,
+                    };
+                    if dim_invalid {
+                        return Err(crate::errors::invalid_arg(
+                            "dimLevel",
+                            "dim level must be a finite number between 0 and 1",
+                        ));
+                    }
                     client
                         .chat_themes()
                         .set(target, theme.into())
@@ -92,6 +110,14 @@ impl WasmWhatsAppClient {
                 let target = parse_jid(jid)?;
                 let client = operation_client.online().await?;
                 async {
+                    if dim_level
+                        .is_some_and(|level| !level.is_finite() || !(0.0..=1.0).contains(&level))
+                    {
+                        return Err(crate::errors::invalid_arg(
+                            "dimLevel",
+                            "dim level must be a finite number between 0 and 1",
+                        ));
+                    }
                     client
                         .chat_themes()
                         .set_custom_image(
