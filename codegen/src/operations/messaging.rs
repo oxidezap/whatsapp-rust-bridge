@@ -558,6 +558,38 @@ pub(super) fn catalog() -> Vec<Operation> {
         },
         Operation {
             attributes: attributes(quote!(
+                /// Drop a schedule sealed by `prepareScheduledMessage` without
+                /// publishing it, releasing its retained slot.
+                ///
+                /// Returns whether a schedule was retained under the reveal key
+                /// ID. This is local only: nothing crosses the wire, and a
+                /// schedule that already published is not affected.
+                #[wasm_bindgen(js_name = discardPreparedScheduledMessage)]
+            )),
+            signature: parse_quote!(
+                async fn discard_prepared_scheduled_message(
+                    &self,
+                    reveal_key_id: &str,
+                ) -> Result<bool, crate::errors::BridgeError>
+            ),
+            inputs: vec![],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Unwaited(Unwaited::Local),
+            call: parse_quote!({
+                let _ = client;
+                crate::wasm_client::messaging::discard_retained_scheduled(
+                    &operation_client,
+                    reveal_key_id,
+                )
+            }),
+            output: ReturnAdapter::Codec(OutputCodec::Value {
+                codec: ValueCodec::Identity,
+                error: None,
+            }),
+        },
+        Operation {
+            attributes: attributes(quote!(
                 /// Cancel a previously scheduled message that has not posted yet.
                 ///
                 /// `senderJid` is the original author for group schedules sent by this

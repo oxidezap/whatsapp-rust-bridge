@@ -691,6 +691,41 @@ impl WasmWhatsAppClient {
                 .map_err(Into::into)
         })
     }
+    #[doc = r" Drop a schedule sealed by `prepareScheduledMessage` without"]
+    #[doc = r" publishing it, releasing its retained slot."]
+    #[doc = r""]
+    #[doc = r" Returns whether a schedule was retained under the reveal key"]
+    #[doc = r" ID. This is local only: nothing crosses the wire, and a"]
+    #[doc = r" schedule that already published is not affected."]
+    # [wasm_bindgen (js_name = discardPreparedScheduledMessage)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<boolean>")]
+    pub fn discard_prepared_scheduled_message(&self, reveal_key_id: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let reveal_key_id = reveal_key_id.to_owned();
+        client_operation(cancelled, async move {
+            let reveal_key_id: &str = &reveal_key_id;
+            let result: Result<bool, crate::errors::BridgeError> = (async move {
+                let client = operation_client.unwaited(Unwaited::Local);
+                let value = {
+                    let _ = client;
+                    crate::wasm_client::messaging::discard_retained_scheduled(
+                        &operation_client,
+                        reveal_key_id,
+                    )
+                }
+                .await?;
+                Ok(value)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
     #[doc = r" Cancel a previously scheduled message that has not posted yet."]
     #[doc = r""]
     #[doc = r" `senderJid` is the original author for group schedules sent by this"]

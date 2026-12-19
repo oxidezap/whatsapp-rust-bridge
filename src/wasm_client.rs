@@ -2847,6 +2847,10 @@ mod core_client {
             self.scheduled_prepared.borrow_mut().remove(key)
         }
 
+        pub(crate) fn discard_scheduled_prepared(&self, key: &str) -> bool {
+            self.take_scheduled_prepared(key).is_some()
+        }
+
         /// Put a taken schedule back after a failed publish attempt. No cap
         /// check: the entry was already counted when it was first retained.
         pub(crate) fn restore_scheduled_prepared(
