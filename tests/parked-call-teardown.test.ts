@@ -8,9 +8,11 @@ import { unexercisedAtomicStorage } from "./fixtures/unexercised-atomic-storage.
  * core. These ask what is left of the client by the time it gets there.
  *
  * No mock server runs in CI, so nothing here proves a response body. The
- * effect read instead is the core's own first move on this path: a
- * `device_list` read from the store, which happens once a call is past the
- * gate and not before. Counting it says whether the call reached the core.
+ * core also checks its connection scope before it reads the store, so a
+ * call released into a disconnected client is refused with no store read
+ * at all. The error kind is the marker that still separates the outcomes.
+ * `withdrawn` means the bridge gate stopped the call. `not-connected`
+ * means the call left the gate and was refused on the other side of it.
  */
 
 import { describe, test, expect, beforeAll, afterEach } from "bun:test";
@@ -40,9 +42,11 @@ function failingTransport() {
 }
 
 /**
- * A store that answers nothing and counts what was asked of it. `deviceReads`
- * is the marker: the core reads `device_list` as its first move once a send
- * path is past the gate.
+ * A store that answers nothing and counts what was asked of it. While a call
+ * sits at the gate the core is never invoked, so the count stays at zero.
+ * Past the gate the count no longer rises either. The core checks its
+ * connection scope before the persistent device read, and in these tests
+ * that check is what refuses the released call.
  */
 function countingStore() {
   const kept = new Map<string, Uint8Array>();
@@ -133,9 +137,10 @@ describe("tearing down a client that is holding parked calls", () => {
     await client.disconnect();
 
     // `not-connected`, not `withdrawn`: the teardown releases what it is
-    // holding, it does not withdraw it.
+    // holding, it does not withdraw it. The core refuses the released call
+    // at its scope check, before any persistent device read.
     expect((await rejection(call.promise)).kind).toBe("not-connected");
-    expect(store.counts.deviceReads).toBe(1);
+    expect(store.counts.deviceReads).toBe(0);
   }, 20000);
 
   // Free consumes the wrapper and cancels its operations before a released

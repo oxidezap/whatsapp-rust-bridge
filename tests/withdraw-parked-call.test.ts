@@ -10,9 +10,11 @@ import { unexercisedAtomicStorage } from "./fixtures/unexercised-atomic-storage.
  * re-issues has made one request twice.
  *
  * No mock server runs in CI, so nothing here proves what left the machine. The
- * effect these tests read instead is the core's own first move on this path: a
- * `device_list` read from the store, which happens once the call is past the
- * gate and not before. Counting it says whether the call reached the core.
+ * core checks its connection scope before it reads the store, so a call that
+ * leaves the gate into a disconnected client is refused with no store read.
+ * The error kind is the marker that still separates the outcomes instead.
+ * `withdrawn` means the bridge gate stopped the call. `not-connected` means
+ * the call left the gate and was refused on the other side of it.
  */
 
 import { describe, test, expect, beforeAll, afterEach } from "bun:test";
@@ -42,9 +44,11 @@ function failingTransport() {
 }
 
 /**
- * A store that answers nothing and counts what was asked of it. `deviceReads`
- * is the marker: the core reads `device_list` as its first move once a send
- * path is past the gate.
+ * A store that answers nothing and counts what was asked of it. While a call
+ * sits at the gate the core is never invoked, so the count stays at zero.
+ * Past the gate the count no longer rises either. The core checks its
+ * connection scope before the persistent device read, and in these tests
+ * that check is what refuses the released call.
  */
 function countingStore() {
   const kept = new Map<string, Uint8Array>();
@@ -151,10 +155,12 @@ describe("giving up on a parked call", () => {
     const reissued = park(client);
 
     await client.disconnect();
-    await Promise.allSettled([abandoned.promise, reissued]);
 
-    // Two calls reached the core for one intention.
-    expect(store.counts.deviceReads).toBe(2);
+    // Neither call was withdrawn. Both left the gate, so the one intention
+    // went out twice and the disconnected core refused each one.
+    expect((await rejection(abandoned.promise)).kind).toBe("not-connected");
+    expect((await rejection(reissued)).kind).toBe("not-connected");
+    expect(store.counts.deviceReads).toBe(0);
   }, 20000);
 
   test("a withdrawn call never reaches the core", async () => {
@@ -187,9 +193,11 @@ describe("giving up on a parked call", () => {
 
     const reissued = park(client);
     await client.disconnect();
-    await Promise.allSettled([reissued]);
 
-    expect(store.counts.deviceReads).toBe(1);
+    // The reissued call left the gate and the disconnected core refused it.
+    // It was not withdrawn with the first one.
+    expect((await rejection(reissued)).kind).toBe("not-connected");
+    expect(store.counts.deviceReads).toBe(0);
   }, 20000);
 
   test("withdrawing releases what is parked and nothing else", async () => {
