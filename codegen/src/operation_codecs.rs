@@ -516,16 +516,44 @@ impl ObjectShape {
                 ),
             ],
             Self::ScheduledMessage => vec![
-                field("messageId", parse_quote!(message_id), ObjectFieldCodec::Into),
-                field("revealKeyId", parse_quote!(reveal_key_id), ObjectFieldCodec::Into),
-                field("revealKey", parse_quote!(reveal_key), ObjectFieldCodec::Bytes),
-                field("scheduledAt", parse_quote!(scheduled_at), ObjectFieldCodec::Into),
-                field("acknowledgement", parse_quote!(acknowledgement), ObjectFieldCodec::Into),
+                field(
+                    "messageId",
+                    parse_quote!(message_id),
+                    ObjectFieldCodec::Into,
+                ),
+                field(
+                    "revealKeyId",
+                    parse_quote!(reveal_key_id),
+                    ObjectFieldCodec::Into,
+                ),
+                field(
+                    "revealKey",
+                    parse_quote!(reveal_key),
+                    ObjectFieldCodec::Bytes,
+                ),
+                field(
+                    "scheduledAt",
+                    parse_quote!(scheduled_at),
+                    ObjectFieldCodec::Into,
+                ),
+                field(
+                    "acknowledgement",
+                    parse_quote!(acknowledgement),
+                    ObjectFieldCodec::Into,
+                ),
                 field("envelope", parse_quote!(envelope), ObjectFieldCodec::Bytes),
             ],
             Self::ScheduledUnschedule => vec![
-                field("messageId", parse_quote!(message_id), ObjectFieldCodec::Into),
-                field("acknowledgement", parse_quote!(acknowledgement), ObjectFieldCodec::Into),
+                field(
+                    "messageId",
+                    parse_quote!(message_id),
+                    ObjectFieldCodec::Into,
+                ),
+                field(
+                    "acknowledgement",
+                    parse_quote!(acknowledgement),
+                    ObjectFieldCodec::Into,
+                ),
             ],
             Self::UsyncDevices => vec![
                 field("user", parse_quote!(jid), ObjectFieldCodec::JidUser),
@@ -563,7 +591,14 @@ impl ObjectShape {
             return quote!(let devices=#call;let arr=js_sys::Array::new_with_length(devices.len() as u32);for (index,jid) in devices.iter().enumerate(){let obj=js_sys::Object::new();#fields arr.set(index as u32,obj.into());}Ok(arr.into()));
         }
         let binding: syn::Pat = match self {
-            Self::ScheduledMessage => parse_quote!((message_id, reveal_key_id, reveal_key, scheduled_at, acknowledgement, envelope)),
+            Self::ScheduledMessage => parse_quote!((
+                message_id,
+                reveal_key_id,
+                reveal_key,
+                scheduled_at,
+                acknowledgement,
+                envelope
+            )),
             Self::ScheduledUnschedule => parse_quote!((message_id, acknowledgement)),
             Self::SignalMessage => parse_quote!((msg_type, ciphertext)),
             Self::SignalGroup => parse_quote!((skdm, ciphertext)),

@@ -557,16 +557,17 @@ pub(super) fn catalog() -> Vec<Operation> {
                     true,
                 )
                 .map_err(|error| crate::errors::invalid_arg("messageId", error.to_string()))?;
-                let result = client.scheduled().unschedule(&target, reveal_key_id).await?;
+                let result = client
+                    .scheduled()
+                    .unschedule(&target, reveal_key_id)
+                    .await?;
                 let acknowledgement = match &result.acknowledgement {
                     whatsapp_rust::ScheduledAcknowledgement::Accepted => "accepted",
                     whatsapp_rust::ScheduledAcknowledgement::Rejected { .. } => "rejected",
                     _ => "indeterminate",
                 };
-                let unscheduled_result: Result<
-                    (String, &'static str),
-                    crate::errors::BridgeError,
-                > = Ok((result.send.message_id.into_string(), acknowledgement));
+                let unscheduled_result: Result<(String, &'static str), crate::errors::BridgeError> =
+                    Ok((result.send.message_id.into_string(), acknowledgement));
                 unscheduled_result
             }),
             output: ReturnAdapter::Codec(OutputCodec::Object(ObjectShape::ScheduledUnschedule)),
