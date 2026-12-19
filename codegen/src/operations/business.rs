@@ -336,5 +336,53 @@ pub(super) fn catalog() -> Vec<Operation> {
             }),
             output: ReturnAdapter::MapError,
         },
+        Operation {
+            attributes: attributes(quote!(
+                /// Assign a chat to a linked business agent by agent id.
+                ///
+                /// Sends the assignment patch through the regular app-state
+                /// collection. The caller supplies the canonical chat address
+                /// (its LID when known); this operation does not resolve it.
+                #[wasm_bindgen(js_name = assignChat)]
+            )),
+            signature: parse_quote!(
+                async fn assign_chat(
+                    &self,
+                    jid: &str,
+                    agent_id: &str,
+                ) -> Result<(), crate::errors::BridgeError>
+            ),
+            inputs: vec![Input::Jid {
+                binding: parse_quote!(target),
+                value: parse_quote!(jid),
+            }],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(client.chat_assignments().assign_chat(&target, agent_id)),
+            output: ReturnAdapter::MapError,
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// Clear a chat assignment by sending an empty agent id.
+                /// This is a set with an explicitly empty value, not a removal.
+                #[wasm_bindgen(js_name = unassignChat)]
+            )),
+            signature: parse_quote!(
+                async fn unassign_chat(
+                    &self,
+                    jid: &str,
+                ) -> Result<(), crate::errors::BridgeError>
+            ),
+            inputs: vec![Input::Jid {
+                binding: parse_quote!(target),
+                value: parse_quote!(jid),
+            }],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(client.chat_assignments().unassign_chat(&target)),
+            output: ReturnAdapter::MapError,
+        },
     ]
 }
