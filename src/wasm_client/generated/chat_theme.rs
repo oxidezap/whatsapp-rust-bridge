@@ -45,7 +45,6 @@ impl WasmWhatsAppClient {
                         .map_err(crate::result_types::chat_theme_bridge_error)
                 }
                 .await
-                .map_err(crate::errors::BridgeError::from)
             })
             .await;
             result
@@ -77,7 +76,6 @@ impl WasmWhatsAppClient {
                         .map_err(crate::result_types::chat_theme_bridge_error)
                 }
                 .await
-                .map_err(crate::errors::BridgeError::from)
             })
             .await;
             result
@@ -131,7 +129,6 @@ impl WasmWhatsAppClient {
                         .map_err(crate::result_types::chat_theme_bridge_error)
                 }
                 .await
-                .map_err(crate::errors::BridgeError::from)
             })
             .await;
             result

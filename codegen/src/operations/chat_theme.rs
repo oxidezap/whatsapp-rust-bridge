@@ -54,7 +54,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                     .map(|_| ())
                     .map_err(crate::result_types::chat_theme_bridge_error)
             }),
-            output: ReturnAdapter::MapError,
+            output: ReturnAdapter::Direct,
         },
         Operation {
             attributes: attributes(quote!(
@@ -82,7 +82,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                     .map(|_| ())
                     .map_err(crate::result_types::chat_theme_bridge_error)
             }),
-            output: ReturnAdapter::MapError,
+            output: ReturnAdapter::Direct,
         },
         Operation {
             attributes: attributes(quote!(
@@ -127,7 +127,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                     .map(|_| ())
                     .map_err(crate::result_types::chat_theme_bridge_error)
             }),
-            output: ReturnAdapter::MapError,
+            output: ReturnAdapter::Direct,
         },
     ]
 }
