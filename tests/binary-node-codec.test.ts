@@ -74,11 +74,28 @@ describe("binary node codec exports", () => {
         decodeBinaryNode(new Uint8Array([9, 9, 9]));
         console.log("no-throw");
       } catch (error) {
-        console.log(String(error?.kind ?? error?.name ?? error));
+        console.log(String(error?.kind) + ":" + String(error?.field));
       }
     `;
     const result = run(script);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString().trim()).not.toBe("no-throw");
+    expect(result.stdout.toString().trim()).toBe("invalid-argument:bytes");
+  });
+
+  test("rejects malformed nodes as an invalid argument, not internal", () => {
+    const script = `
+      ${host}
+      for (const bad of [{}, { tag: 5 }]) {
+        try {
+          encodeBinaryNode(bad);
+          console.log("no-throw");
+        } catch (error) {
+          console.log(String(error?.kind) + ":" + String(error?.field));
+        }
+      }
+    `;
+    const result = run(script);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString().trim()).toBe("invalid-argument:node\ninvalid-argument:node");
   });
 });

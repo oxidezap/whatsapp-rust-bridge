@@ -3493,7 +3493,11 @@ fn js_to_node(val: &JsValue) -> Result<wacore_binary::node::Node, crate::errors:
 /// serial: no client, connection, or key state is involved.
 #[wasm_bindgen(js_name = encodeBinaryNode)]
 pub fn encode_binary_node(node: JsValue) -> Result<Vec<u8>, crate::errors::BridgeError> {
-    let node = js_to_node(&node)?;
+    // A malformed node is the caller's argument, never an internal fault:
+    // js_to_node reports shape problems as internal for its send-path
+    // callers, so reclassify them here at the codec boundary.
+    let node =
+        js_to_node(&node).map_err(|error| crate::errors::invalid_arg("node", error.to_string()))?;
     wacore_binary::marshal::marshal(&node)
         .map_err(|error| crate::errors::invalid_arg("node", error.to_string()))
 }
