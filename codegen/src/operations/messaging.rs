@@ -453,5 +453,123 @@ pub(super) fn catalog() -> Vec<Operation> {
             call: parse_quote!(client.mark_as_played(&chat, participant.as_ref(), &id_refs)),
             output: ReturnAdapter::Unit,
         },
+        Operation {
+            attributes: attributes(quote!(
+                /// Schedule a message for the server to post at `sendAt` (unix seconds).
+                ///
+                /// The core seals the envelope and publishes it in one call. Returns the
+                /// reserved message id, the reveal key id and key to retain for
+                /// cancellation, the scheduled time, the server acknowledgement, and the
+                /// sealed envelope bytes. Retain the reveal data before relying on the
+                /// schedule; without it the message cannot be unscheduled.
+                #[wasm_bindgen(js_name = scheduleMessage)]
+            )),
+            signature: parse_quote!(
+                async fn schedule_message(
+                    &self,
+                    jid: &str,
+                    bytes: &[u8],
+                    send_at: f64,
+                ) -> Result<JsValue, crate::errors::BridgeError>
+            ),
+            inputs: vec![Input::Message {
+                binding: parse_quote!((to, msg)),
+                jid: parse_quote!(jid),
+                bytes: parse_quote!(bytes),
+            }],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::Immediate,
+            admission: Admission::Online,
+            call: parse_quote!({
+                let send_at = if send_at.is_finite() && send_at >= 0.0 && send_at.fract() == 0.0 {
+                    send_at as u64
+                } else {
+                    return Err(crate::errors::invalid_arg(
+                        "sendAt",
+                        "scheduled time must be a non-negative integer in unix seconds",
+                    ));
+                };
+                let mut prepared = client.scheduled().prepare(to, msg, send_at)?;
+                let reveal_key_id = prepared.reveal_key_id().to_owned();
+                let reveal_key = prepared.reveal_key().as_bytes().to_vec();
+                let scheduled_at = prepared.scheduled_at();
+                let envelope = waproto::codec::message_to_vec(prepared.envelope());
+                let result = prepared.publish().await?;
+                let acknowledgement = match &result.acknowledgement {
+                    whatsapp_rust::ScheduledAcknowledgement::Accepted => "accepted",
+                    whatsapp_rust::ScheduledAcknowledgement::Rejected { .. } => "rejected",
+                    _ => "indeterminate",
+                };
+                let scheduled_result: Result<
+                    (String, String, Vec<u8>, f64, &'static str, Vec<u8>),
+                    crate::errors::BridgeError,
+                > = Ok((
+                    result.send.message_id.into_string(),
+                    reveal_key_id,
+                    reveal_key,
+                    scheduled_at as f64,
+                    acknowledgement,
+                    envelope,
+                ));
+                scheduled_result
+            }),
+            output: ReturnAdapter::Codec(OutputCodec::Object(ObjectShape::ScheduledMessage)),
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// Cancel a previously scheduled message that has not posted yet.
+                ///
+                /// `senderJid` is the original author for group schedules sent by this
+                /// account; omit it for direct chats. Returns the acknowledgement the
+                /// server gave the cancellation.
+                #[wasm_bindgen(js_name = unscheduleMessage)]
+            )),
+            signature: parse_quote!(
+                async fn unschedule_message(
+                    &self,
+                    chat_jid: &str,
+                    message_id: &str,
+                    reveal_key_id: &str,
+                    sender_jid: Option<String>,
+                ) -> Result<JsValue, crate::errors::BridgeError>
+            ),
+            inputs: vec![Input::Jid {
+                binding: parse_quote!(to),
+                value: parse_quote!(chat_jid),
+            }],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::Immediate,
+            admission: Admission::Online,
+            call: parse_quote!({
+                if reveal_key_id.is_empty() {
+                    return Err(crate::errors::invalid_arg(
+                        "revealKeyId",
+                        "reveal key ID must not be empty",
+                    ));
+                }
+                let sender = sender_jid.as_deref().map(parse_jid).transpose()?;
+                let target = whatsapp_rust::MessageRef::new(
+                    &to,
+                    whatsapp_rust::MessageId::new(message_id).map_err(|error| {
+                        crate::errors::invalid_arg("messageId", error.to_string())
+                    })?,
+                    sender.as_ref(),
+                    true,
+                )
+                .map_err(|error| crate::errors::invalid_arg("messageId", error.to_string()))?;
+                let result = client.scheduled().unschedule(&target, reveal_key_id).await?;
+                let acknowledgement = match &result.acknowledgement {
+                    whatsapp_rust::ScheduledAcknowledgement::Accepted => "accepted",
+                    whatsapp_rust::ScheduledAcknowledgement::Rejected { .. } => "rejected",
+                    _ => "indeterminate",
+                };
+                let unscheduled_result: Result<
+                    (String, &'static str),
+                    crate::errors::BridgeError,
+                > = Ok((result.send.message_id.into_string(), acknowledgement));
+                unscheduled_result
+            }),
+            output: ReturnAdapter::Codec(OutputCodec::Object(ObjectShape::ScheduledUnschedule)),
+        },
     ]
 }
