@@ -3198,6 +3198,7 @@ pub struct WasmWhatsAppClient {
 mod business;
 #[cfg(feature = "client-chat-actions")]
 mod chat_actions;
+mod chat_theme;
 mod connection;
 #[cfg(feature = "client-contacts")]
 mod contacts;
