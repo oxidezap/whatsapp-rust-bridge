@@ -327,7 +327,7 @@ pub(super) fn catalog() -> Vec<Operation> {
             boundary: Boundary::AsyncOwned,
             evaluation: Evaluation::AwaitFallible,
             admission: Admission::Online,
-            call: parse_quote!({
+            call: parse_quote!(async {
                 client
                     .chat_assignments()
                     .assigned_chats(agent_id)
