@@ -119,17 +119,12 @@ impl WasmWhatsAppClient {
                     let media_key = match media_key {
                         None => None,
                         Some(key) => Some(<[u8; 32]>::try_from(key.as_slice()).map_err(|_| {
-                            crate::errors::invalid_arg("mediaKey", "media key must be 32 bytes")
+                            crate::errors::invalid_arg("media_key", "media key must be 32 bytes")
                         })?),
                     };
-                    client.upload(
-                        data.to_vec(),
-                        mt,
-                        whatsapp_rust::UploadOptions {
-                            media_key,
-                            streaming_sidecar: None,
-                        },
-                    )
+                    let mut upload_options = whatsapp_rust::UploadOptions::default();
+                    upload_options.media_key = media_key;
+                    client.upload(data.to_vec(), mt, upload_options)
                 }
                 .await?;
                 to_ts(crate::result_types::project_upload_media(value))
