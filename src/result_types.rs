@@ -33,6 +33,11 @@ pub enum MediaType {
     /// Product catalog image — uses same crypto as Image.
     #[serde(rename = "product-catalog-image")]
     ProductCatalogImage,
+    #[serde(rename = "sticker-pack")]
+    StickerPack,
+    /// Sticker pack preview thumbnail, encrypted with the pack media key.
+    #[serde(rename = "thumbnail-sticker-pack")]
+    StickerPackThumbnail,
 }
 
 impl From<MediaType> for wacore::download::MediaType {
@@ -47,6 +52,8 @@ impl From<MediaType> for wacore::download::MediaType {
             MediaType::History => Self::History,
             MediaType::AppState => Self::AppState,
             MediaType::ProductCatalogImage => Self::ProductCatalogImage,
+            MediaType::StickerPack => Self::StickerPack,
+            MediaType::StickerPackThumbnail => Self::StickerPackThumbnail,
         }
     }
 }
