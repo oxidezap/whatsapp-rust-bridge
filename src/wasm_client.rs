@@ -2654,7 +2654,7 @@ mod static_media_policy_tests {
 /// `wasm_client/*.rs`, and `online()` or `unwaited(…)` is the only way in.
 mod core_client {
     use super::Arc;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
     use std::rc::Rc;
     use std::sync::Mutex;
@@ -2707,6 +2707,7 @@ mod core_client {
         operation_cancel: async_channel::Sender<()>,
         operation_cancelled: async_channel::Receiver<()>,
         scheduled_prepared: Rc<RefCell<BTreeMap<String, StoredPreparedScheduled>>>,
+        scheduled_reserved: Rc<Cell<usize>>,
     }
 
     /// A sealed schedule retained between `prepareScheduledMessage` and
@@ -2718,6 +2719,8 @@ mod core_client {
         prepared: whatsapp_rust::PreparedScheduledMessage<'static>,
         #[allow(dead_code)]
         client: Arc<whatsapp_rust::Client>,
+        #[allow(dead_code)]
+        reservation: ScheduledReservation,
     }
 
     impl StoredPreparedScheduled {
@@ -2730,8 +2733,36 @@ mod core_client {
 
     /// How many sealed schedules one client may hold unpublished. Past this
     /// a new prepare is refused instead of retaining more envelopes (and
-    /// their reveal keys) than a caller can still need.
+    /// their reveal keys) than a caller can still need. The count includes
+    /// schedules taken out for a publish still in flight: each entry owns a
+    /// [`ScheduledReservation`] from retain until it is dropped, so taking
+    /// an entry out of the map never frees its slot early, and restoring it
+    /// after a failed publish never double-counts it.
     const MAX_RETAINED_SCHEDULED_PREPARED: usize = 64;
+
+    /// One reserved slot in the retained-schedule cap. Dropping it releases
+    /// the slot, on publish completion, on discard, and when a publish
+    /// future is dropped mid-flight alike.
+    pub(crate) struct ScheduledReservation {
+        reserved: Rc<Cell<usize>>,
+    }
+
+    impl ScheduledReservation {
+        fn new(reserved: Rc<Cell<usize>>) -> Self {
+            reserved.set(reserved.get() + 1);
+            Self { reserved }
+        }
+    }
+
+    impl Drop for ScheduledReservation {
+        fn drop(&mut self) {
+            self.reserved.set(self.reserved.get().saturating_sub(1));
+        }
+    }
+
+    fn scheduled_capacity_available(reserved: &Cell<usize>) -> bool {
+        reserved.get() < MAX_RETAINED_SCHEDULED_PREPARED
+    }
 
     /// The calls waiting at the gate, and the only way to let them go.
     ///
@@ -2809,6 +2840,7 @@ mod core_client {
                 operation_cancel,
                 operation_cancelled,
                 scheduled_prepared: Rc::new(RefCell::new(BTreeMap::new())),
+                scheduled_reserved: Rc::new(Cell::new(0)),
             }
         }
 
@@ -2833,13 +2865,23 @@ mod core_client {
                 unsafe { std::mem::transmute(prepared) };
             let client = client.clone();
             let mut retained = self.scheduled_prepared.borrow_mut();
-            if retained.len() >= MAX_RETAINED_SCHEDULED_PREPARED && !retained.contains_key(&key) {
+            if !scheduled_capacity_available(&self.scheduled_reserved)
+                && !retained.contains_key(&key)
+            {
                 return Err(crate::errors::invalid_arg(
                     "revealKeyId",
                     "too many prepared scheduled messages are retained on this client; publish one before preparing another",
                 ));
             }
-            retained.insert(key, StoredPreparedScheduled { prepared, client });
+            let reservation = ScheduledReservation::new(self.scheduled_reserved.clone());
+            retained.insert(
+                key,
+                StoredPreparedScheduled {
+                    prepared,
+                    client,
+                    reservation,
+                },
+            );
             Ok(())
         }
 
@@ -2852,7 +2894,8 @@ mod core_client {
         }
 
         /// Put a taken schedule back after a failed publish attempt. No cap
-        /// check: the entry was already counted when it was first retained.
+        /// check and no recount: the entry kept its reservation while it was
+        /// taken out, so restoring it cannot push the count past the cap.
         pub(crate) fn restore_scheduled_prepared(
             &self,
             key: String,
@@ -2981,6 +3024,43 @@ mod core_client {
                     futures::future::Either::Right(_) => Err(crate::errors::BridgeError::Withdrawn),
                 }
             })
+        }
+    }
+
+    #[cfg(test)]
+    mod scheduled_reservation_tests {
+        use super::*;
+        use wasm_bindgen_test::wasm_bindgen_test as test;
+
+        /// Bookkeeping only: reservations count entries in the map and
+        /// entries taken out for a publish in flight alike, and release
+        /// only when the entry drops.
+        #[test]
+        fn reservation_counts_in_flight_takes_until_the_entry_drops() {
+            let reserved = Rc::new(Cell::new(0));
+            let mut held: Vec<ScheduledReservation> = Vec::new();
+            for _ in 0..MAX_RETAINED_SCHEDULED_PREPARED {
+                held.push(ScheduledReservation::new(reserved.clone()));
+            }
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED);
+            assert!(!scheduled_capacity_available(&reserved));
+
+            // Taking an entry out for a publish keeps its reservation, and
+            // putting it back changes nothing.
+            let in_flight = held.pop().expect("a held reservation");
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED);
+            assert!(!scheduled_capacity_available(&reserved));
+            held.push(in_flight);
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED);
+
+            // A finished publish drops the entry and releases the slot.
+            drop(held.pop().expect("a held reservation"));
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED - 1);
+            assert!(scheduled_capacity_available(&reserved));
+
+            // Discarding a retained entry releases the same way.
+            drop(held.pop().expect("a held reservation"));
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED - 2);
         }
     }
 }
