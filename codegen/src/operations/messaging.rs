@@ -500,8 +500,10 @@ pub(super) fn catalog() -> Vec<Operation> {
                     whatsapp_rust::ScheduledAcknowledgement::Rejected { .. } => "rejected",
                     _ => "indeterminate",
                 };
-                let scheduled_result: Result<ScheduledMessageResultTuple, crate::errors::BridgeError> =
-                    Ok((
+                let scheduled_result: Result<
+                    ScheduledMessageResultTuple,
+                    crate::errors::BridgeError,
+                > = Ok((
                     result.send.message_id.into_string(),
                     reveal_key_id,
                     reveal_key,
