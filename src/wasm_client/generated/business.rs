@@ -357,7 +357,7 @@ impl WasmWhatsAppClient {
             let agent_id: &str = &agent_id;
             let result: Result<Vec<String>, crate::errors::BridgeError> = (async move {
                 let client = operation_client.online().await?;
-                {
+                async {
                     client
                         .chat_assignments()
                         .assigned_chats(agent_id)
