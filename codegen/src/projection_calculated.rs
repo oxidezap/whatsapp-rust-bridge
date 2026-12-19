@@ -569,5 +569,47 @@ pub(super) fn descriptors() -> Vec<Descriptor> {
                 field("hash", parse_quote!(String), true, CloneValue),
             ],
         },
+        Descriptor {
+            projection: Projection::ScheduledPreparation,
+            source: parse_quote!(crate::result_types::ScheduledPreparationData),
+            target: parse_quote!(ScheduledMessagePreparation),
+            function: parse_quote!(project_scheduled_message_preparation),
+            feature: "",
+            doc: "Recovery data from `prepareScheduledMessage`. Retain it before publishing:\nwithout the reveal data the schedule cannot be cancelled.",
+            ownership: Ownership::Borrowed,
+            fields: vec![
+                field("message_id", parse_quote!(String), false, CloneValue),
+                field("reveal_key_id", parse_quote!(String), false, CloneValue),
+                field("reveal_key", parse_quote!(Vec<u8>), false, BinaryToVec),
+                field("scheduled_at", parse_quote!(f64), false, Identity),
+                field("envelope", parse_quote!(Vec<u8>), false, BinaryToVec),
+            ],
+        },
+        Descriptor {
+            projection: Projection::ScheduledPublication,
+            source: parse_quote!(crate::result_types::ScheduledPublicationData),
+            target: parse_quote!(ScheduledMessagePublication),
+            function: parse_quote!(project_scheduled_message_publication),
+            feature: "",
+            doc: "Result from `publishScheduledMessage`.",
+            ownership: Ownership::Borrowed,
+            fields: vec![
+                field("message_id", parse_quote!(String), false, CloneValue),
+                field("acknowledgement", parse_quote!(String), false, CloneValue),
+            ],
+        },
+        Descriptor {
+            projection: Projection::ScheduledUnschedule,
+            source: parse_quote!(crate::result_types::ScheduledUnscheduleData),
+            target: parse_quote!(ScheduledUnscheduleResult),
+            function: parse_quote!(project_scheduled_unschedule),
+            feature: "",
+            doc: "Result from `unscheduleMessage`.",
+            ownership: Ownership::Borrowed,
+            fields: vec![
+                field("message_id", parse_quote!(String), false, CloneValue),
+                field("acknowledgement", parse_quote!(String), false, CloneValue),
+            ],
+        },
     ]
 }

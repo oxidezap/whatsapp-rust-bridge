@@ -455,22 +455,27 @@ pub(super) fn catalog() -> Vec<Operation> {
         },
         Operation {
             attributes: attributes(quote!(
-                /// Schedule a message for the server to post at `sendAt` (unix seconds).
+                /// Seal a message for the server to post at `sendAt` (unix seconds)
+                /// without sending it yet.
                 ///
-                /// The core seals the envelope and publishes it in one call. Returns the
-                /// reserved message id, the reveal key id and key to retain for
-                /// cancellation, the scheduled time, the server acknowledgement, and the
-                /// sealed envelope bytes. Retain the reveal data before relying on the
-                /// schedule; without it the message cannot be unscheduled.
-                #[wasm_bindgen(js_name = scheduleMessage)]
+                /// Returns the reserved message id, the reveal key id and key to
+                /// retain for cancellation, the scheduled time, and the sealed
+                /// envelope bytes. The sealed schedule is retained on this client
+                /// under its reveal key ID until `publishScheduledMessage` takes
+                /// it. Retain the returned reveal data before publishing: without
+                /// it the message cannot be unscheduled if this client goes away.
+                #[wasm_bindgen(js_name = prepareScheduledMessage)]
             )),
             signature: parse_quote!(
-                async fn schedule_message(
+                async fn prepare_scheduled_message(
                     &self,
                     jid: &str,
                     bytes: &[u8],
                     send_at: f64,
-                ) -> Result<JsValue, crate::errors::BridgeError>
+                ) -> Result<
+                    Ts<crate::result_types::ScheduledMessagePreparation>,
+                    crate::errors::BridgeError,
+                >
             ),
             inputs: vec![Input::Message {
                 binding: parse_quote!((to, msg)),
@@ -489,31 +494,67 @@ pub(super) fn catalog() -> Vec<Operation> {
                         "scheduled time must be a non-negative integer in unix seconds",
                     ));
                 };
-                let mut prepared = client.scheduled().prepare(to, msg, send_at)?;
+                let arc = (*client).clone();
+                let prepared = arc.scheduled().prepare(to, msg, send_at)?;
                 let reveal_key_id = prepared.reveal_key_id().to_owned();
-                let reveal_key = prepared.reveal_key().as_bytes().to_vec();
-                let scheduled_at = prepared.scheduled_at();
-                let envelope = waproto::codec::message_to_vec(prepared.envelope());
-                let result = prepared.publish().await?;
-                let acknowledgement = match &result.acknowledgement {
-                    whatsapp_rust::ScheduledAcknowledgement::Accepted => "accepted",
-                    whatsapp_rust::ScheduledAcknowledgement::Rejected { .. } => "rejected",
-                    _ => "indeterminate",
+                let data = crate::result_types::ScheduledPreparationData {
+                    message_id: prepared
+                        .message_ref()
+                        .map_err(|error| {
+                            crate::errors::invalid_arg("messageId", error.to_string())
+                        })?
+                        .id()
+                        .clone()
+                        .into_string(),
+                    reveal_key: prepared.reveal_key().as_bytes().to_vec(),
+                    scheduled_at: prepared.scheduled_at() as f64,
+                    envelope: waproto::codec::message_to_vec(prepared.envelope()),
+                    reveal_key_id: reveal_key_id.clone(),
                 };
-                let scheduled_result: Result<
-                    ScheduledMessageResultTuple,
-                    crate::errors::BridgeError,
-                > = Ok((
-                    result.send.message_id.into_string(),
-                    reveal_key_id,
-                    reveal_key,
-                    scheduled_at as f64,
-                    acknowledgement,
-                    envelope,
-                ));
-                scheduled_result
+                operation_client.retain_scheduled_prepared(reveal_key_id, &arc, prepared)?;
+                data
             }),
-            output: ReturnAdapter::Codec(OutputCodec::Object(ObjectShape::ScheduledMessage)),
+            output: ReturnAdapter::Dto {
+                projection: Projection::ScheduledPreparation,
+                envelope: Envelope::Value,
+            },
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// Publish a schedule sealed by `prepareScheduledMessage`, retained
+                /// on this client under its reveal key ID.
+                ///
+                /// The retained schedule is consumed by a successful publish. A
+                /// failed publish (a pre-write error, or a rejected server
+                /// acknowledgement) leaves it retained for a retry. Returns the
+                /// reserved message id and the server acknowledgement.
+                #[wasm_bindgen(js_name = publishScheduledMessage)]
+            )),
+            signature: parse_quote!(
+                async fn publish_scheduled_message(
+                    &self,
+                    reveal_key_id: &str,
+                ) -> Result<
+                    Ts<crate::result_types::ScheduledMessagePublication>,
+                    crate::errors::BridgeError,
+                >
+            ),
+            inputs: vec![],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::Immediate,
+            admission: Admission::Online,
+            call: parse_quote!({
+                let _ = client;
+                crate::wasm_client::messaging::publish_retained_scheduled(
+                    &operation_client,
+                    reveal_key_id,
+                )
+                .await?
+            }),
+            output: ReturnAdapter::Dto {
+                projection: Projection::ScheduledPublication,
+                envelope: Envelope::Value,
+            },
         },
         Operation {
             attributes: attributes(quote!(
@@ -531,7 +572,10 @@ pub(super) fn catalog() -> Vec<Operation> {
                     message_id: &str,
                     reveal_key_id: &str,
                     sender_jid: Option<String>,
-                ) -> Result<JsValue, crate::errors::BridgeError>
+                ) -> Result<
+                    Ts<crate::result_types::ScheduledUnscheduleResult>,
+                    crate::errors::BridgeError,
+                >
             ),
             inputs: vec![Input::Jid {
                 binding: parse_quote!(to),
@@ -566,11 +610,15 @@ pub(super) fn catalog() -> Vec<Operation> {
                     whatsapp_rust::ScheduledAcknowledgement::Rejected { .. } => "rejected",
                     _ => "indeterminate",
                 };
-                let unscheduled_result: Result<(String, &'static str), crate::errors::BridgeError> =
-                    Ok((result.send.message_id.into_string(), acknowledgement));
-                unscheduled_result
+                crate::result_types::ScheduledUnscheduleData {
+                    message_id: result.send.message_id.into_string(),
+                    acknowledgement: acknowledgement.to_string(),
+                }
             }),
-            output: ReturnAdapter::Codec(OutputCodec::Object(ObjectShape::ScheduledUnschedule)),
+            output: ReturnAdapter::Dto {
+                projection: Projection::ScheduledUnschedule,
+                envelope: Envelope::Value,
+            },
         },
     ]
 }

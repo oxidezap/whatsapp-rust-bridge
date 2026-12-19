@@ -1716,6 +1716,61 @@ pub(crate) fn project_profile_picture_info(
         hash: source.hash.clone(),
     }
 }
+#[doc = "Recovery data from `prepareScheduledMessage`. Retain it before publishing:\nwithout the reveal data the schedule cannot be cancelled."]
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduledMessagePreparation {
+    pub message_id: String,
+    pub reveal_key_id: String,
+    #[tsify(type = "Uint8Array")]
+    #[serde(with = "serde_bytes")]
+    pub reveal_key: Vec<u8>,
+    pub scheduled_at: f64,
+    #[tsify(type = "Uint8Array")]
+    #[serde(with = "serde_bytes")]
+    pub envelope: Vec<u8>,
+}
+pub(crate) fn project_scheduled_message_preparation(
+    source: &crate::result_types::ScheduledPreparationData,
+) -> ScheduledMessagePreparation {
+    ScheduledMessagePreparation {
+        message_id: source.message_id.clone(),
+        reveal_key_id: source.reveal_key_id.clone(),
+        reveal_key: source.reveal_key.to_vec(),
+        scheduled_at: source.scheduled_at,
+        envelope: source.envelope.to_vec(),
+    }
+}
+#[doc = "Result from `publishScheduledMessage`."]
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduledMessagePublication {
+    pub message_id: String,
+    pub acknowledgement: String,
+}
+pub(crate) fn project_scheduled_message_publication(
+    source: &crate::result_types::ScheduledPublicationData,
+) -> ScheduledMessagePublication {
+    ScheduledMessagePublication {
+        message_id: source.message_id.clone(),
+        acknowledgement: source.acknowledgement.clone(),
+    }
+}
+#[doc = "Result from `unscheduleMessage`."]
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduledUnscheduleResult {
+    pub message_id: String,
+    pub acknowledgement: String,
+}
+pub(crate) fn project_scheduled_unschedule(
+    source: &crate::result_types::ScheduledUnscheduleData,
+) -> ScheduledUnscheduleResult {
+    ScheduledUnscheduleResult {
+        message_id: source.message_id.clone(),
+        acknowledgement: source.acknowledgement.clone(),
+    }
+}
 #[cfg(feature = "client-contacts")]
 fn project_jid_owned(jid: &whatsapp_rust::wacore_binary::jid::Jid) -> String {
     let mut result = String::with_capacity(jid.user.len() + jid.server.as_str().len() + 8);

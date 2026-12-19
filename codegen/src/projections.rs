@@ -61,6 +61,9 @@ pub enum Projection {
     CommunitySubgroup,
     SignalSessionInfo,
     ProfilePicture,
+    ScheduledPreparation,
+    ScheduledPublication,
+    ScheduledUnschedule,
 }
 #[derive(Clone, Copy)]
 pub enum Envelope {
@@ -934,6 +937,9 @@ pub fn emit() -> TokenStream {
         Projection::IsOnWhatsApp,
         Projection::UserInfo,
         Projection::ProfilePictureInfo,
+        Projection::ScheduledPreparation,
+        Projection::ScheduledPublication,
+        Projection::ScheduledUnschedule,
     ]) {
         let d = projection.descriptor();
         let target = d.target;
