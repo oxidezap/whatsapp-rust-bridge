@@ -376,4 +376,65 @@ impl WasmWhatsAppClient {
                 .map_err(Into::into)
         })
     }
+    #[doc = r" Assign a chat to a linked business agent by agent id."]
+    #[doc = r""]
+    #[doc = r" Sends the assignment patch through the regular app-state"]
+    #[doc = r" collection. The caller supplies the canonical chat address"]
+    #[doc = r" (its LID when known); this operation does not resolve it."]
+    # [wasm_bindgen (js_name = assignChat)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<void>")]
+    pub fn assign_chat(&self, jid: &str, agent_id: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let jid = jid.to_owned();
+        let agent_id = agent_id.to_owned();
+        client_operation(cancelled, async move {
+            let jid: &str = &jid;
+            let agent_id: &str = &agent_id;
+            let result: Result<(), crate::errors::BridgeError> = (async move {
+                let target = parse_jid(jid)?;
+                let client = operation_client.online().await?;
+                client
+                    .chat_assignments()
+                    .assign_chat(&target, agent_id)
+                    .await
+                    .map_err(crate::errors::BridgeError::from)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    JsValue::UNDEFINED
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" Clear a chat assignment by sending an empty agent id."]
+    #[doc = r" This is a set with an explicitly empty value, not a removal."]
+    # [wasm_bindgen (js_name = unassignChat)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<void>")]
+    pub fn unassign_chat(&self, jid: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let jid = jid.to_owned();
+        client_operation(cancelled, async move {
+            let jid: &str = &jid;
+            let result: Result<(), crate::errors::BridgeError> = (async move {
+                let target = parse_jid(jid)?;
+                let client = operation_client.online().await?;
+                client
+                    .chat_assignments()
+                    .unassign_chat(&target)
+                    .await
+                    .map_err(crate::errors::BridgeError::from)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    JsValue::UNDEFINED
+                })
+                .map_err(Into::into)
+        })
+    }
 }
