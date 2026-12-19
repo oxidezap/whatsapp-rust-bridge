@@ -437,4 +437,168 @@ impl WasmWhatsAppClient {
                 .map_err(Into::into)
         })
     }
+    #[doc = r" List linked business agents only from a complete synced"]
+    #[doc = r" snapshot. `complete` false means the regular collection"]
+    #[doc = r" has not finished one and `agents` must not be read as"]
+    #[doc = r" the directory."]
+    # [wasm_bindgen (js_name = getBusinessAgentsIfComplete)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<BusinessAgentsIfCompleteResult>")]
+    pub fn get_business_agents_if_complete(&self) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        client_operation(cancelled, async move {
+            let result: Result<
+                Ts<crate::result_types::BusinessAgentsIfCompleteResult>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let client = operation_client.online().await?;
+                async {
+                    client.chat_assignments().agents_if_complete().await.map(
+                        |agents| match agents {
+                            Some(agents) => crate::result_types::BusinessAgentsIfCompleteResult {
+                                complete: true,
+                                agents: agents
+                                    .iter()
+                                    .map(crate::result_types::project_business_agent)
+                                    .collect(),
+                            },
+                            None => crate::result_types::BusinessAgentsIfCompleteResult {
+                                complete: false,
+                                agents: Vec::new(),
+                            },
+                        },
+                    )
+                }
+                .await
+                .map_err(crate::errors::BridgeError::from)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" The agent assigned to a chat, only from a complete synced"]
+    #[doc = r" snapshot. `complete` false never carries an agent."]
+    # [wasm_bindgen (js_name = getAssignedAgentIfComplete)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<AssignedAgentIfCompleteResult>")]
+    pub fn get_assigned_agent_if_complete(&self, jid: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let jid = jid.to_owned();
+        client_operation(cancelled, async move {
+            let jid: &str = &jid;
+            let result: Result<
+                Ts<crate::result_types::AssignedAgentIfCompleteResult>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let target = parse_jid(jid)?;
+                let client = operation_client.online().await?;
+                async {
+                    client
+                        .chat_assignments()
+                        .assigned_agent_if_complete(&target)
+                        .await
+                        .map(|agent| match agent {
+                            Some(agent) => crate::result_types::AssignedAgentIfCompleteResult {
+                                complete: true,
+                                agent: agent
+                                    .as_ref()
+                                    .map(crate::result_types::project_business_agent),
+                            },
+                            None => crate::result_types::AssignedAgentIfCompleteResult {
+                                complete: false,
+                                agent: None,
+                            },
+                        })
+                }
+                .await
+                .map_err(crate::errors::BridgeError::from)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" Chat JIDs assigned to one agent, only from a complete"]
+    #[doc = r" synced snapshot. `complete` false never carries chats."]
+    # [wasm_bindgen (js_name = getAssignedChatsIfComplete)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<AssignedChatsIfCompleteResult>")]
+    pub fn get_assigned_chats_if_complete(&self, agent_id: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let agent_id = agent_id.to_owned();
+        client_operation(cancelled, async move {
+            let agent_id: &str = &agent_id;
+            let result: Result<
+                Ts<crate::result_types::AssignedChatsIfCompleteResult>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let client = operation_client.online().await?;
+                async {
+                    client
+                        .chat_assignments()
+                        .assigned_chats_if_complete(agent_id)
+                        .await
+                        .map(|chats| match chats {
+                            Some(chats) => crate::result_types::AssignedChatsIfCompleteResult {
+                                complete: true,
+                                chats: chats.into_iter().map(|jid| jid.to_string()).collect(),
+                            },
+                            None => crate::result_types::AssignedChatsIfCompleteResult {
+                                complete: false,
+                                chats: Vec::new(),
+                            },
+                        })
+                }
+                .await
+                .map_err(crate::errors::BridgeError::from)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" Replay the regular app-state collection from the"]
+    #[doc = r" beginning so assignment reads can complete. Concurrent"]
+    #[doc = r" resyncs coalesce in the core sync machinery."]
+    # [wasm_bindgen (js_name = syncChatAssignments)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<void>")]
+    pub fn sync_chat_assignments(&self) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        client_operation(cancelled, async move {
+            let result: Result<(), crate::errors::BridgeError> = (async move {
+                let client = operation_client.online().await?;
+                async {
+                    client
+                        .resync_app_state_collection(
+                            whatsapp_rust::wacore::appstate::schemas::WAPatchName::Regular,
+                        )
+                        .await
+                        .map(|_| ())
+                }
+                .await
+                .map_err(crate::errors::BridgeError::from)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    JsValue::UNDEFINED
+                })
+                .map_err(Into::into)
+        })
+    }
 }
