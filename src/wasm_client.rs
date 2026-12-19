@@ -3488,6 +3488,30 @@ fn js_to_node(val: &JsValue) -> Result<wacore_binary::node::Node, crate::errors:
     Ok(Node::new(Cow::Owned(tag), attrs, content))
 }
 
+/// Encode a `{ tag, attrs, content }` binary node into its packed frame
+/// bytes, format byte included, using the core binary codec. Purely
+/// serial: no client, connection, or key state is involved.
+#[wasm_bindgen(js_name = encodeBinaryNode)]
+pub fn encode_binary_node(node: JsValue) -> Result<Vec<u8>, crate::errors::BridgeError> {
+    let node = js_to_node(&node)?;
+    wacore_binary::marshal::marshal(&node)
+        .map_err(|error| crate::errors::invalid_arg("node", error.to_string()))
+}
+
+/// Decode packed binary node frame bytes, compressed or plain, back into
+/// a `{ tag, attrs, content }` node. Purely serial, the mirror of
+/// [`encode_binary_node`].
+#[wasm_bindgen(js_name = decodeBinaryNode)]
+pub fn decode_binary_node(bytes: &[u8]) -> Result<JsValue, crate::errors::BridgeError> {
+    let unpacked = wacore_binary::util::unpack(bytes)
+        .map_err(|error| crate::errors::invalid_arg("bytes", error.to_string()))?;
+    let decoded = wacore_binary::marshal::unmarshal_ref(&unpacked)
+        .map_err(|error| crate::errors::invalid_arg("bytes", error.to_string()))?;
+    node_ref_to_js(&decoded).map_err(|error| {
+        crate::errors::internal(format!("decoded node did not cross back: {error:?}"))
+    })
+}
+
 #[cfg(test)]
 mod node_roundtrip_tests {
     use super::*;
