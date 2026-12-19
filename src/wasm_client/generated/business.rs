@@ -281,4 +281,99 @@ impl WasmWhatsAppClient {
                 .map_err(Into::into)
         })
     }
+    #[doc = r" List the linked business agents in the synced assignment directory."]
+    #[doc = r""]
+    #[doc = r" Soft-deleted agents stay listed until a hard removal syncs."]
+    #[doc = r" Reads reflect the synced regular collection state."]
+    # [wasm_bindgen (js_name = getBusinessAgents)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<BusinessAgentResult[]>")]
+    pub fn get_business_agents(&self) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        client_operation(cancelled, async move {
+            let result: Result<
+                Vec<Ts<crate::result_types::BusinessAgentResult>>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let client = operation_client.online().await?;
+                let value = client.chat_assignments().agents().await?;
+                to_ts_vec(
+                    value
+                        .iter()
+                        .map(crate::result_types::project_business_agent)
+                        .collect(),
+                )
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" The agent a chat is assigned to, if the assignment and the"]
+    #[doc = r" agent record have both synced."]
+    # [wasm_bindgen (js_name = getAssignedAgent)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<BusinessAgentResult | undefined>")]
+    pub fn get_assigned_agent(&self, jid: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let jid = jid.to_owned();
+        client_operation(cancelled, async move {
+            let jid: &str = &jid;
+            let result: Result<
+                Option<Ts<crate::result_types::BusinessAgentResult>>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let target = parse_jid(jid)?;
+                let client = operation_client.online().await?;
+                let value = client.chat_assignments().assigned_agent(&target).await?;
+                to_ts_opt(
+                    value
+                        .as_ref()
+                        .map(crate::result_types::project_business_agent),
+                )
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" The chat JIDs assigned to one agent, in lexical order."]
+    #[doc = r" An unknown agent id returns an empty list."]
+    # [wasm_bindgen (js_name = getAssignedChats)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<string[]>")]
+    pub fn get_assigned_chats(&self, agent_id: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let agent_id = agent_id.to_owned();
+        client_operation(cancelled, async move {
+            let agent_id: &str = &agent_id;
+            let result: Result<Vec<String>, crate::errors::BridgeError> = (async move {
+                let client = operation_client.online().await?;
+                async {
+                    client
+                        .chat_assignments()
+                        .assigned_chats(agent_id)
+                        .await
+                        .map(|chats| chats.into_iter().map(|jid| jid.to_string()).collect())
+                }
+                .await
+                .map_err(crate::errors::BridgeError::from)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
 }
