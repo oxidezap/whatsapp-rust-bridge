@@ -626,7 +626,7 @@ impl WasmWhatsAppClient {
                         _ => "indeterminate",
                     };
                     let scheduled_result: Result<
-                        (String, String, Vec<u8>, f64, &'static str, Vec<u8>),
+                        ScheduledMessageResultTuple,
                         crate::errors::BridgeError,
                     > = Ok((
                         result.send.message_id.into_string(),

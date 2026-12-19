@@ -6,6 +6,9 @@
 
 use super::*;
 
+/// The scheduled-send result tuple the generated operation destructures.
+type ScheduledMessageResultTuple = (String, String, Vec<u8>, f64, &'static str, Vec<u8>);
+
 /// One receipt's worth of keys: the chat it addresses, the participant it
 /// names when the chat has one, and the message ids it covers.
 type ReceiptBatch = (Jid, Option<Jid>, Vec<String>);
