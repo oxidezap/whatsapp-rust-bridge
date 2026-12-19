@@ -34,7 +34,10 @@ import { packedContents } from "./pack";
 // SDK pin 9fdc1c9 measures 10,197,270 bytes unpacked in CI run
 // 50406910834. The budget keeps the same 65,536 bytes of headroom above
 // that measurement.
-const MAX_UNPACKED_BYTES = 10_262_806;
+// The scheduled prepare/publish split measures 10,268,624 bytes unpacked
+// in CI run 50501053811. The budget keeps the same 65,536 bytes of
+// headroom above that measurement.
+const MAX_UNPACKED_BYTES = 10_334_160;
 
 const { files, unpackedSize: total } = packedContents();
 
