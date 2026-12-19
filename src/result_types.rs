@@ -468,3 +468,99 @@ pub enum AssignedChatsIfCompleteResult {
     #[serde(rename = "incomplete")]
     Incomplete,
 }
+
+/// Wallpaper half of a shared chat theme input. The custom-image variant
+/// is deliberately absent: uploaded wallpapers enter through
+/// `setChatThemeCustomImage`, never through a preset the caller composed.
+#[derive(Debug, Clone, Deserialize, Tsify)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum ChatWallpaperInput {
+    #[serde(rename = "default")]
+    Default { doodle_enabled: bool },
+    #[serde(rename = "solid")]
+    Solid {
+        background_light_argb: u32,
+        background_dark_argb: u32,
+        doodle_enabled: bool,
+        doodle_light_argb: Option<u32>,
+        doodle_dark_argb: Option<u32>,
+    },
+    #[serde(rename = "stock")]
+    Stock {
+        stock_image_id: String,
+        dim_level: Option<f32>,
+    },
+    #[serde(rename = "animated")]
+    Animated {
+        animated_wallpaper_id: String,
+        dim_level: Option<f32>,
+    },
+}
+
+/// Shared chat theme input for `setChatTheme`. Either half may be absent;
+/// an entirely empty theme is refused by the core validation.
+#[derive(Debug, Clone, Deserialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatThemeInput {
+    pub color_scheme_id: Option<String>,
+    pub wallpaper: Option<ChatWallpaperInput>,
+}
+
+impl From<ChatWallpaperInput> for whatsapp_rust::features::ChatWallpaper {
+    fn from(input: ChatWallpaperInput) -> Self {
+        match input {
+            ChatWallpaperInput::Default { doodle_enabled } => {
+                whatsapp_rust::features::ChatWallpaper::Default { doodle_enabled }
+            }
+            ChatWallpaperInput::Solid {
+                background_light_argb,
+                background_dark_argb,
+                doodle_enabled,
+                doodle_light_argb,
+                doodle_dark_argb,
+            } => whatsapp_rust::features::ChatWallpaper::Solid {
+                background_light_argb,
+                background_dark_argb,
+                doodle_enabled,
+                doodle_light_argb,
+                doodle_dark_argb,
+            },
+            ChatWallpaperInput::Stock {
+                stock_image_id,
+                dim_level,
+            } => whatsapp_rust::features::ChatWallpaper::Stock {
+                stock_image_id,
+                dim_level,
+            },
+            ChatWallpaperInput::Animated {
+                animated_wallpaper_id,
+                dim_level,
+            } => whatsapp_rust::features::ChatWallpaper::Animated {
+                animated_wallpaper_id,
+                dim_level,
+            },
+        }
+    }
+}
+
+impl From<ChatThemeInput> for whatsapp_rust::features::ChatTheme {
+    fn from(input: ChatThemeInput) -> Self {
+        whatsapp_rust::features::ChatTheme::new(
+            input.color_scheme_id,
+            input.wallpaper.map(Into::into),
+        )
+    }
+}
+
+/// Map a core chat-theme failure onto the bridge error surface. Malformed
+/// requests stay caller errors; send and upload failures are internal.
+pub(crate) fn chat_theme_bridge_error(
+    error: whatsapp_rust::features::ChatThemeError,
+) -> crate::errors::BridgeError {
+    use whatsapp_rust::features::ChatThemeError;
+    match error {
+        ChatThemeError::InvalidRequest(message) => crate::errors::invalid_arg("theme", message),
+        ChatThemeError::Validation(error) => crate::errors::invalid_arg("theme", error.to_string()),
+        other => crate::errors::internal(other.to_string()),
+    }
+}

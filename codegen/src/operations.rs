@@ -13,6 +13,7 @@ use syn::{Attribute, Expr, Ident, Signature, parse::Parser, parse_quote, visit::
 
 mod business;
 mod chat_actions;
+mod chat_theme;
 mod connection;
 mod contacts;
 mod groups;
@@ -232,6 +233,10 @@ pub fn catalog() -> Vec<Domain> {
         Domain {
             name: "business",
             operations: business::catalog(),
+        },
+        Domain {
+            name: "chat_theme",
+            operations: chat_theme::catalog(),
         },
         Domain {
             name: "media",
