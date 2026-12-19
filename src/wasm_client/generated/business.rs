@@ -450,29 +450,31 @@ impl WasmWhatsAppClient {
             let result: Result<
                 Ts<crate::result_types::BusinessAgentsIfCompleteResult>,
                 crate::errors::BridgeError,
-            > = (async move {
-                let client = operation_client.online().await?;
-                async {
-                    client.chat_assignments().agents_if_complete().await.map(
-                        |agents| match agents {
-                            Some(agents) => crate::result_types::BusinessAgentsIfCompleteResult {
-                                complete: true,
-                                agents: agents
-                                    .iter()
-                                    .map(crate::result_types::project_business_agent)
-                                    .collect(),
+            > =
+                (async move {
+                    let client = operation_client.online().await?;
+                    async {
+                        let result = client.chat_assignments().agents_if_complete().await.map(
+                            |agents| match agents {
+                                Some(agents) => {
+                                    crate::result_types::BusinessAgentsIfCompleteResult::Complete {
+                                        agents: agents
+                                            .iter()
+                                            .map(crate::result_types::project_business_agent)
+                                            .collect(),
+                                    }
+                                }
+                                None => {
+                                    crate::result_types::BusinessAgentsIfCompleteResult::Incomplete
+                                }
                             },
-                            None => crate::result_types::BusinessAgentsIfCompleteResult {
-                                complete: false,
-                                agents: Vec::new(),
-                            },
-                        },
-                    )
-                }
-                .await
-                .map_err(crate::errors::BridgeError::from)
-            })
-            .await;
+                        )?;
+                        to_ts(result)
+                    }
+                    .await
+                    .map_err(crate::errors::BridgeError::from)
+                })
+                .await;
             result
                 .map(|value| {
                     let _ = &value;
@@ -498,22 +500,21 @@ impl WasmWhatsAppClient {
                 let target = parse_jid(jid)?;
                 let client = operation_client.online().await?;
                 async {
-                    client
+                    let result = client
                         .chat_assignments()
                         .assigned_agent_if_complete(&target)
                         .await
                         .map(|agent| match agent {
-                            Some(agent) => crate::result_types::AssignedAgentIfCompleteResult {
-                                complete: true,
-                                agent: agent
-                                    .as_ref()
-                                    .map(crate::result_types::project_business_agent),
-                            },
-                            None => crate::result_types::AssignedAgentIfCompleteResult {
-                                complete: false,
-                                agent: None,
-                            },
-                        })
+                            Some(agent) => {
+                                crate::result_types::AssignedAgentIfCompleteResult::Complete {
+                                    agent: agent
+                                        .as_ref()
+                                        .map(crate::result_types::project_business_agent),
+                                }
+                            }
+                            None => crate::result_types::AssignedAgentIfCompleteResult::Incomplete,
+                        })?;
+                    to_ts(result)
                 }
                 .await
                 .map_err(crate::errors::BridgeError::from)
@@ -543,20 +544,19 @@ impl WasmWhatsAppClient {
             > = (async move {
                 let client = operation_client.online().await?;
                 async {
-                    client
+                    let result = client
                         .chat_assignments()
                         .assigned_chats_if_complete(agent_id)
                         .await
                         .map(|chats| match chats {
-                            Some(chats) => crate::result_types::AssignedChatsIfCompleteResult {
-                                complete: true,
-                                chats: chats.into_iter().map(|jid| jid.to_string()).collect(),
-                            },
-                            None => crate::result_types::AssignedChatsIfCompleteResult {
-                                complete: false,
-                                chats: Vec::new(),
-                            },
-                        })
+                            Some(chats) => {
+                                crate::result_types::AssignedChatsIfCompleteResult::Complete {
+                                    chats: chats.into_iter().map(|jid| jid.to_string()).collect(),
+                                }
+                            }
+                            None => crate::result_types::AssignedChatsIfCompleteResult::Incomplete,
+                        })?;
+                    to_ts(result)
                 }
                 .await
                 .map_err(crate::errors::BridgeError::from)

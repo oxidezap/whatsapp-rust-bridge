@@ -435,33 +435,36 @@ include!("wasm_client/generated/variant_projections.rs");
 
 include!("wasm_client/generated/diagnostics.rs");
 
-/// Result from `getBusinessAgentsIfComplete`. `complete` false means the
-/// synced regular collection has not finished a snapshot, and `agents`
-/// must not be read as the directory. A complete empty list is a finished
-/// snapshot with zero agents.
-#[derive(Debug, Clone, Serialize, Tsify)]
-#[serde(rename_all = "camelCase")]
-pub struct BusinessAgentsIfCompleteResult {
-    pub complete: bool,
-    pub agents: Vec<BusinessAgentResult>,
+/// Result from `getBusinessAgentsIfComplete`. The incomplete variant
+/// carries no agents, so an unfinished snapshot can never be read as an
+/// empty directory through this type.
+#[derive(Serialize, Tsify)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum BusinessAgentsIfCompleteResult {
+    #[serde(rename = "complete")]
+    Complete { agents: Vec<BusinessAgentResult> },
+    #[serde(rename = "incomplete")]
+    Incomplete,
 }
 
-/// Result from `getAssignedAgentIfComplete`. `complete` false never
-/// carries an agent. Complete with `agent` null means the chat is
-/// unassigned or its agent record has not synced.
-#[derive(Debug, Clone, Serialize, Tsify)]
-#[serde(rename_all = "camelCase")]
-pub struct AssignedAgentIfCompleteResult {
-    pub complete: bool,
-    pub agent: Option<BusinessAgentResult>,
+/// Result from `getAssignedAgentIfComplete`. Complete with no agent
+/// means the chat is unassigned or its agent record has not synced.
+#[derive(Serialize, Tsify)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum AssignedAgentIfCompleteResult {
+    #[serde(rename = "complete")]
+    Complete { agent: Option<BusinessAgentResult> },
+    #[serde(rename = "incomplete")]
+    Incomplete,
 }
 
-/// Result from `getAssignedChatsIfComplete`. `complete` false never
-/// carries chats. Complete with an empty list means no chats are
-/// assigned to the agent in the finished snapshot.
-#[derive(Debug, Clone, Serialize, Tsify)]
-#[serde(rename_all = "camelCase")]
-pub struct AssignedChatsIfCompleteResult {
-    pub complete: bool,
-    pub chats: Vec<String>,
+/// Result from `getAssignedChatsIfComplete`. Complete with an empty
+/// list means the finished snapshot assigns no chats to the agent.
+#[derive(Serialize, Tsify)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum AssignedChatsIfCompleteResult {
+    #[serde(rename = "complete")]
+    Complete { chats: Vec<String> },
+    #[serde(rename = "incomplete")]
+    Incomplete,
 }
