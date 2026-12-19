@@ -57,6 +57,7 @@ pub enum Projection {
     BusinessHoursConfig,
     BusinessHours,
     BusinessProfile,
+    BusinessAgent,
     MembershipRequest,
     CommunitySubgroup,
     SignalSessionInfo,
@@ -771,6 +772,22 @@ impl Projection {
                     ),
                 ],
             },
+            Self::BusinessAgent => Descriptor {
+                projection: self,
+                source: parse_quote!(whatsapp_rust::wacore::types::events::BusinessAgent),
+                target: parse_quote!(BusinessAgentResult),
+                function: parse_quote!(project_business_agent),
+                feature: "client-business",
+                doc: "One linked WhatsApp Business agent. Result from the business directory reads.",
+                ownership: Ownership::Borrowed,
+                fields: vec![
+                    field("id", parse_quote!(String), false, CloneValue),
+                    field("name", parse_quote!(String), false, CloneValue),
+                    field("device_id", parse_quote!(i32), true, Identity),
+                    field("deleted", parse_quote!(bool), false, Identity),
+                    field("is_me", parse_quote!(bool), false, Identity),
+                ],
+            },
             Self::ProfilePicture => Descriptor {
                 projection: self,
                 source: parse_quote!(
@@ -906,6 +923,7 @@ pub fn emit() -> TokenStream {
         Projection::BusinessHoursConfig,
         Projection::BusinessHours,
         Projection::BusinessProfile,
+        Projection::BusinessAgent,
         Projection::MembershipRequest,
         Projection::CommunitySubgroup,
         Projection::SignalSessionInfo,

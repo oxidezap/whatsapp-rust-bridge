@@ -263,5 +263,78 @@ pub(super) fn catalog() -> Vec<Operation> {
             )),
             output: ReturnAdapter::MapError,
         },
+        Operation {
+            attributes: attributes(quote!(
+                /// List the linked business agents in the synced assignment directory.
+                ///
+                /// Soft-deleted agents stay listed until a hard removal syncs.
+                /// Reads reflect the synced regular collection state.
+                #[wasm_bindgen(js_name = getBusinessAgents)]
+            )),
+            signature: parse_quote!(
+                async fn get_business_agents(
+                    &self,
+                ) -> Result<Vec<Ts<crate::result_types::BusinessAgentResult>>, crate::errors::BridgeError>
+            ),
+            inputs: vec![],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(client.chat_assignments().agents()),
+            output: ReturnAdapter::Dto {
+                projection: Projection::BusinessAgent,
+                envelope: Envelope::List,
+            },
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// The agent a chat is assigned to, if the assignment and the
+                /// agent record have both synced.
+                #[wasm_bindgen(js_name = getAssignedAgent)]
+            )),
+            signature: parse_quote!(
+                async fn get_assigned_agent(
+                    &self,
+                    jid: &str,
+                ) -> Result<Option<Ts<crate::result_types::BusinessAgentResult>>, crate::errors::BridgeError>
+            ),
+            inputs: vec![Input::Jid {
+                binding: parse_quote!(target),
+                value: parse_quote!(jid),
+            }],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(client.chat_assignments().assigned_agent(&target)),
+            output: ReturnAdapter::Dto {
+                projection: Projection::BusinessAgent,
+                envelope: Envelope::Optional,
+            },
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// The chat JIDs assigned to one agent, in lexical order.
+                /// An unknown agent id returns an empty list.
+                #[wasm_bindgen(js_name = getAssignedChats)]
+            )),
+            signature: parse_quote!(
+                async fn get_assigned_chats(
+                    &self,
+                    agent_id: &str,
+                ) -> Result<Vec<String>, crate::errors::BridgeError>
+            ),
+            inputs: vec![],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!({
+                client
+                    .chat_assignments()
+                    .assigned_chats(agent_id)
+                    .await
+                    .map(|chats| chats.into_iter().map(|jid| jid.to_string()).collect())
+            }),
+            output: ReturnAdapter::MapError,
+        },
     ]
 }

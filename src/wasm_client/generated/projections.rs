@@ -675,6 +675,29 @@ pub(crate) fn project_business_profile(
         business_hours: project_business_hours(&source.business_hours),
     }
 }
+#[doc = "One linked WhatsApp Business agent. Result from the business directory reads."]
+#[derive(Serialize, Tsify)]
+#[serde(rename_all = "camelCase")]
+pub struct BusinessAgentResult {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<i32>,
+    pub deleted: bool,
+    pub is_me: bool,
+}
+#[cfg(feature = "client-business")]
+pub(crate) fn project_business_agent(
+    source: &whatsapp_rust::wacore::types::events::BusinessAgent,
+) -> BusinessAgentResult {
+    BusinessAgentResult {
+        id: source.id.clone(),
+        name: source.name.clone(),
+        device_id: source.device_id.as_ref().map(|value| *value),
+        deleted: source.deleted,
+        is_me: source.is_me,
+    }
+}
 #[doc = "Result from `groupRequestParticipantsList`."]
 #[derive(Serialize, Tsify)]
 #[serde(rename_all = "camelCase")]
