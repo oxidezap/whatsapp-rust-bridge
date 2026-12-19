@@ -92,12 +92,15 @@ impl WasmWhatsAppClient {
     #[doc = r""]
     #[doc = r" Takes raw plaintext bytes. Handles AES-256-CBC encryption, HMAC-SHA256"]
     #[doc = r" signing, multi-host CDN upload, auth refresh, and resumable upload (>=5MB)."]
+    #[doc = r" Pass a 32-byte `mediaKey` to encrypt with that key instead of a fresh"]
+    #[doc = r" one, as a sticker pack preview thumbnail does with its pack key."]
     # [wasm_bindgen (js_name = uploadMedia)]
     #[wasm_bindgen(unchecked_return_type = "Promise<UploadMediaResult>")]
     pub fn upload_media(
         &self,
         data: &[u8],
         #[wasm_bindgen(unchecked_param_type = "MediaType")] media_type: JsValue,
+        media_key: Option<Vec<u8>>,
     ) -> js_sys::Promise {
         let operation_client = self.client.clone();
         let cancelled = self.client.operation_cancellation();
@@ -112,7 +115,23 @@ impl WasmWhatsAppClient {
                     from_js_input::<crate::result_types::MediaType>("media_type", media_type)?;
                 let mt: wacore::download::MediaType = media_type.into();
                 let client = operation_client.unwaited(Unwaited::Cached);
-                let value = client.upload(data.to_vec(), mt, Default::default()).await?;
+                let value = {
+                    let media_key = match media_key {
+                        None => None,
+                        Some(key) => Some(<[u8; 32]>::try_from(key.as_slice()).map_err(|_| {
+                            crate::errors::invalid_arg("mediaKey", "media key must be 32 bytes")
+                        })?),
+                    };
+                    client.upload(
+                        data.to_vec(),
+                        mt,
+                        whatsapp_rust::UploadOptions {
+                            media_key,
+                            streaming_sidecar: None,
+                        },
+                    )
+                }
+                .await?;
                 to_ts(crate::result_types::project_upload_media(value))
             })
             .await;

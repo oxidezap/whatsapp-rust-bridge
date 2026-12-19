@@ -89,6 +89,8 @@ pub(super) fn catalog() -> Vec<Operation> {
                 ///
                 /// Takes raw plaintext bytes. Handles AES-256-CBC encryption, HMAC-SHA256
                 /// signing, multi-host CDN upload, auth refresh, and resumable upload (>=5MB).
+                /// Pass a 32-byte `mediaKey` to encrypt with that key instead of a fresh
+                /// one, as a sticker pack preview thumbnail does with its pack key.
                 #[wasm_bindgen(js_name = uploadMedia)]
             )),
             signature: parse_quote!(
@@ -96,6 +98,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                     &self,
                     data: &[u8],
                     #[wasm_bindgen(unchecked_param_type = "MediaType")] media_type: JsValue,
+                    media_key: Option<Vec<u8>>,
                 ) -> Result<Ts<crate::result_types::UploadMediaResult>, crate::errors::BridgeError>
             ),
             inputs: vec![
@@ -114,7 +117,22 @@ pub(super) fn catalog() -> Vec<Operation> {
             boundary: Boundary::AsyncOwned,
             evaluation: Evaluation::AwaitFallible,
             admission: Admission::Unwaited(Unwaited::Cached),
-            call: parse_quote!(client.upload(data.to_vec(), mt, Default::default())),
+            call: parse_quote!({
+                let media_key = match media_key {
+                    None => None,
+                    Some(key) => Some(<[u8; 32]>::try_from(key.as_slice()).map_err(|_| {
+                        crate::errors::invalid_arg("mediaKey", "media key must be 32 bytes")
+                    })?),
+                };
+                client.upload(
+                    data.to_vec(),
+                    mt,
+                    whatsapp_rust::UploadOptions {
+                        media_key,
+                        streaming_sidecar: None,
+                    },
+                )
+            }),
             output: ReturnAdapter::Dto {
                 projection: Projection::UploadMedia,
                 envelope: Envelope::Value,
