@@ -771,7 +771,14 @@ impl WasmWhatsAppClient {
                         sender.as_ref(),
                         true,
                     )
-                    .map_err(|error| crate::errors::invalid_arg("messageId", error.to_string()))?;
+                    .map_err(|error| {
+                        crate::errors::message_reference_error(
+                            &error,
+                            "messageId",
+                            "chatJid",
+                            "senderJid",
+                        )
+                    })?;
                     let result = client
                         .scheduled()
                         .unschedule(&target, reveal_key_id)

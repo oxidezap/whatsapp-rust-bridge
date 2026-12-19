@@ -906,6 +906,7 @@ impl From<whatsapp_rust::ScheduledError> for BridgeError {
             ScheduledError::Crypto(_) => BridgeError::Crypto {
                 operation: error.to_string(),
             },
+            ScheduledError::Send(SendError::NotLoggedIn) => BridgeError::NotConnected,
             ScheduledError::Send(source) => Self::from_error_chain(source),
             _ => Self::from_error_chain(&error),
         }
@@ -1102,6 +1103,12 @@ mod tests {
             assert_eq!(payload["kind"], "invalid-argument");
             assert_eq!(payload["field"], field);
         }
+    }
+
+    #[test]
+    fn scheduled_not_logged_in_maps_to_not_connected() {
+        let error = BridgeError::from(whatsapp_rust::ScheduledError::Send(SendError::NotLoggedIn));
+        assert!(matches!(error, BridgeError::NotConnected));
     }
 
     #[test]
