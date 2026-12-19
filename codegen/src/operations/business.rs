@@ -387,9 +387,7 @@ pub(super) fn catalog() -> Vec<Operation> {
         Operation {
             attributes: attributes(quote!(
                 /// List linked business agents only from a complete synced
-                /// snapshot. `complete` false means the regular collection
-                /// has not finished one and `agents` must not be read as
-                /// the directory.
+                /// snapshot. The incomplete variant carries no agents.
                 #[wasm_bindgen(js_name = getBusinessAgentsIfComplete)]
             )),
             signature: parse_quote!(
@@ -422,7 +420,7 @@ pub(super) fn catalog() -> Vec<Operation> {
         Operation {
             attributes: attributes(quote!(
                 /// The agent assigned to a chat, only from a complete synced
-                /// snapshot. `complete` false never carries an agent.
+                /// snapshot. The incomplete variant never carries an agent.
                 #[wasm_bindgen(js_name = getAssignedAgentIfComplete)]
             )),
             signature: parse_quote!(
@@ -460,7 +458,7 @@ pub(super) fn catalog() -> Vec<Operation> {
         Operation {
             attributes: attributes(quote!(
                 /// Chat JIDs assigned to one agent, only from a complete
-                /// synced snapshot. `complete` false never carries chats.
+                /// synced snapshot. The incomplete variant never carries chats.
                 #[wasm_bindgen(js_name = getAssignedChatsIfComplete)]
             )),
             signature: parse_quote!(
