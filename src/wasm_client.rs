@@ -2654,7 +2654,9 @@ mod static_media_policy_tests {
 /// `wasm_client/*.rs`, and `online()` or `unwaited(…)` is the only way in.
 mod core_client {
     use super::Arc;
+    use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
+    use std::rc::Rc;
     use std::sync::Mutex;
 
     /// Why a call reaches the core without waiting for a reconnect in flight.
@@ -2704,6 +2706,62 @@ mod core_client {
         parked: Arc<Parked>,
         operation_cancel: async_channel::Sender<()>,
         operation_cancelled: async_channel::Receiver<()>,
+        scheduled_prepared: Rc<RefCell<BTreeMap<String, StoredPreparedScheduled>>>,
+        scheduled_reserved: Rc<Cell<usize>>,
+    }
+
+    /// A sealed schedule retained between `prepareScheduledMessage` and
+    /// `publishScheduledMessage`, keyed by its reveal key ID.
+    ///
+    /// Field order is the safety argument: `prepared` drops before the
+    /// `Arc` it borrows through, never after.
+    pub(crate) struct StoredPreparedScheduled {
+        prepared: whatsapp_rust::PreparedScheduledMessage<'static>,
+        #[allow(dead_code)]
+        client: Arc<whatsapp_rust::Client>,
+        #[allow(dead_code)]
+        reservation: ScheduledReservation,
+    }
+
+    impl StoredPreparedScheduled {
+        pub(crate) fn prepared_mut(
+            &mut self,
+        ) -> &mut whatsapp_rust::PreparedScheduledMessage<'static> {
+            &mut self.prepared
+        }
+    }
+
+    /// How many sealed schedules one client may hold unpublished. Past this
+    /// a new prepare is refused instead of retaining more envelopes (and
+    /// their reveal keys) than a caller can still need. The count includes
+    /// schedules taken out for a publish still in flight: each entry owns a
+    /// [`ScheduledReservation`] from retain until it is dropped, so taking
+    /// an entry out of the map never frees its slot early, and restoring it
+    /// after a failed publish never double-counts it.
+    const MAX_RETAINED_SCHEDULED_PREPARED: usize = 64;
+
+    /// One reserved slot in the retained-schedule cap. Dropping it releases
+    /// the slot, on publish completion, on discard, and when a publish
+    /// future is dropped mid-flight alike.
+    pub(crate) struct ScheduledReservation {
+        reserved: Rc<Cell<usize>>,
+    }
+
+    impl ScheduledReservation {
+        fn new(reserved: Rc<Cell<usize>>) -> Self {
+            reserved.set(reserved.get() + 1);
+            Self { reserved }
+        }
+    }
+
+    impl Drop for ScheduledReservation {
+        fn drop(&mut self) {
+            self.reserved.set(self.reserved.get().saturating_sub(1));
+        }
+    }
+
+    fn scheduled_capacity_available(reserved: &Cell<usize>) -> bool {
+        reserved.get() < MAX_RETAINED_SCHEDULED_PREPARED
     }
 
     /// The calls waiting at the gate, and the only way to let them go.
@@ -2781,7 +2839,69 @@ mod core_client {
                 parked: Arc::new(Parked::default()),
                 operation_cancel,
                 operation_cancelled,
+                scheduled_prepared: Rc::new(RefCell::new(BTreeMap::new())),
+                scheduled_reserved: Rc::new(Cell::new(0)),
             }
+        }
+
+        /// Retain a sealed schedule for a later publish under its reveal key
+        /// ID. `client` must be the `Arc` the prepared schedule borrows
+        /// through: the entry clones and owns that Arc, which keeps the
+        /// allocation alive for as long as the prepared schedule exists.
+        /// Taking the Arc by reference is what lets the caller hand over a
+        /// schedule still borrowing it.
+        pub(crate) fn retain_scheduled_prepared(
+            &self,
+            key: String,
+            client: &Arc<whatsapp_rust::Client>,
+            prepared: whatsapp_rust::PreparedScheduledMessage<'_>,
+        ) -> Result<(), crate::errors::BridgeError> {
+            // SAFETY: `prepared` borrows the `Client` inside the `client`
+            // Arc passed alongside it. That allocation outlives every use of
+            // the prepared schedule because the stored entry owns a clone
+            // of the Arc and drops the prepared schedule first (see
+            // `StoredPreparedScheduled`).
+            let prepared: whatsapp_rust::PreparedScheduledMessage<'static> =
+                unsafe { std::mem::transmute(prepared) };
+            let client = client.clone();
+            let mut retained = self.scheduled_prepared.borrow_mut();
+            if !scheduled_capacity_available(&self.scheduled_reserved)
+                && !retained.contains_key(&key)
+            {
+                return Err(crate::errors::invalid_arg(
+                    "revealKeyId",
+                    "too many prepared scheduled messages are retained on this client; publish one before preparing another",
+                ));
+            }
+            let reservation = ScheduledReservation::new(self.scheduled_reserved.clone());
+            retained.insert(
+                key,
+                StoredPreparedScheduled {
+                    prepared,
+                    client,
+                    reservation,
+                },
+            );
+            Ok(())
+        }
+
+        pub(crate) fn take_scheduled_prepared(&self, key: &str) -> Option<StoredPreparedScheduled> {
+            self.scheduled_prepared.borrow_mut().remove(key)
+        }
+
+        pub(crate) fn discard_scheduled_prepared(&self, key: &str) -> bool {
+            self.take_scheduled_prepared(key).is_some()
+        }
+
+        /// Put a taken schedule back after a failed publish attempt. No cap
+        /// check and no recount: the entry kept its reservation while it was
+        /// taken out, so restoring it cannot push the count past the cap.
+        pub(crate) fn restore_scheduled_prepared(
+            &self,
+            key: String,
+            stored: StoredPreparedScheduled,
+        ) {
+            self.scheduled_prepared.borrow_mut().insert(key, stored);
         }
     }
 
@@ -2904,6 +3024,43 @@ mod core_client {
                     futures::future::Either::Right(_) => Err(crate::errors::BridgeError::Withdrawn),
                 }
             })
+        }
+    }
+
+    #[cfg(test)]
+    mod scheduled_reservation_tests {
+        use super::*;
+        use wasm_bindgen_test::wasm_bindgen_test as test;
+
+        /// Bookkeeping only: reservations count entries in the map and
+        /// entries taken out for a publish in flight alike, and release
+        /// only when the entry drops.
+        #[test]
+        fn reservation_counts_in_flight_takes_until_the_entry_drops() {
+            let reserved = Rc::new(Cell::new(0));
+            let mut held: Vec<ScheduledReservation> = Vec::new();
+            for _ in 0..MAX_RETAINED_SCHEDULED_PREPARED {
+                held.push(ScheduledReservation::new(reserved.clone()));
+            }
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED);
+            assert!(!scheduled_capacity_available(&reserved));
+
+            // Taking an entry out for a publish keeps its reservation, and
+            // putting it back changes nothing.
+            let in_flight = held.pop().expect("a held reservation");
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED);
+            assert!(!scheduled_capacity_available(&reserved));
+            held.push(in_flight);
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED);
+
+            // A finished publish drops the entry and releases the slot.
+            drop(held.pop().expect("a held reservation"));
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED - 1);
+            assert!(scheduled_capacity_available(&reserved));
+
+            // Discarding a retained entry releases the same way.
+            drop(held.pop().expect("a held reservation"));
+            assert_eq!(reserved.get(), MAX_RETAINED_SCHEDULED_PREPARED - 2);
         }
     }
 }

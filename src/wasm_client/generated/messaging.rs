@@ -577,4 +577,231 @@ impl WasmWhatsAppClient {
                 .map_err(Into::into)
         })
     }
+    #[doc = r" Seal a message for the server to post at `sendAt` (unix seconds)"]
+    #[doc = r" without sending it yet."]
+    #[doc = r""]
+    #[doc = r" Returns the reserved message id, the reveal key id and key to"]
+    #[doc = r" retain for cancellation, the scheduled time, and the sealed"]
+    #[doc = r" envelope bytes. The sealed schedule is retained on this client"]
+    #[doc = r" under its reveal key ID until `publishScheduledMessage` takes"]
+    #[doc = r" it. Retain the returned reveal data before publishing: without"]
+    #[doc = r" it the message cannot be unscheduled if this client goes away."]
+    # [wasm_bindgen (js_name = prepareScheduledMessage)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<ScheduledMessagePreparation>")]
+    pub fn prepare_scheduled_message(
+        &self,
+        jid: &str,
+        bytes: &[u8],
+        send_at: f64,
+    ) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let jid = jid.to_owned();
+        let bytes = bytes.to_owned();
+        client_operation(cancelled, async move {
+            let jid: &str = &jid;
+            let bytes: &[u8] = &bytes;
+            let result: Result<
+                Ts<crate::result_types::ScheduledMessagePreparation>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let (to, msg) = parse_jid_and_msg_bytes(jid, bytes)?;
+                let client = operation_client.online().await?;
+                let value = {
+                    let send_at = if send_at.is_finite() && send_at >= 0.0 && send_at.fract() == 0.0
+                    {
+                        send_at as u64
+                    } else {
+                        return Err(crate::errors::invalid_arg(
+                            "sendAt",
+                            "scheduled time must be a non-negative integer in unix seconds",
+                        ));
+                    };
+                    let arc = (*client).clone();
+                    let prepared = arc.scheduled().prepare(to, msg, send_at)?;
+                    let reveal_key_id = prepared.reveal_key_id().to_owned();
+                    let data = crate::result_types::ScheduledPreparationData {
+                        message_id: prepared
+                            .message_ref()
+                            .map_err(|error| {
+                                crate::errors::invalid_arg("messageId", error.to_string())
+                            })?
+                            .id()
+                            .clone()
+                            .into_string(),
+                        reveal_key: prepared.reveal_key().as_bytes().to_vec(),
+                        scheduled_at: prepared.scheduled_at() as f64,
+                        envelope: waproto::codec::message_to_vec(prepared.envelope()),
+                        reveal_key_id: reveal_key_id.clone(),
+                    };
+                    operation_client.retain_scheduled_prepared(reveal_key_id, &arc, prepared)?;
+                    data
+                };
+                to_ts(crate::result_types::project_scheduled_message_preparation(
+                    &value,
+                ))
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" Publish a schedule sealed by `prepareScheduledMessage`, retained"]
+    #[doc = r" on this client under its reveal key ID."]
+    #[doc = r""]
+    #[doc = r" The retained schedule is consumed by a successful publish. A"]
+    #[doc = r" failed publish (a pre-write error, or a rejected server"]
+    #[doc = r" acknowledgement) leaves it retained for a retry. Returns the"]
+    #[doc = r" reserved message id and the server acknowledgement."]
+    # [wasm_bindgen (js_name = publishScheduledMessage)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<ScheduledMessagePublication>")]
+    pub fn publish_scheduled_message(&self, reveal_key_id: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let reveal_key_id = reveal_key_id.to_owned();
+        client_operation(cancelled, async move {
+            let reveal_key_id: &str = &reveal_key_id;
+            let result: Result<
+                Ts<crate::result_types::ScheduledMessagePublication>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let client = operation_client.online().await?;
+                let value = {
+                    let _ = client;
+                    crate::wasm_client::messaging::publish_retained_scheduled(
+                        &operation_client,
+                        reveal_key_id,
+                    )
+                    .await?
+                };
+                to_ts(crate::result_types::project_scheduled_message_publication(
+                    &value,
+                ))
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" Drop a schedule sealed by `prepareScheduledMessage` without"]
+    #[doc = r" publishing it, releasing its retained slot."]
+    #[doc = r""]
+    #[doc = r" Returns whether a schedule was retained under the reveal key"]
+    #[doc = r" ID. This is local only: nothing crosses the wire, and a"]
+    #[doc = r" schedule that already published is not affected."]
+    # [wasm_bindgen (js_name = discardPreparedScheduledMessage)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<boolean>")]
+    pub fn discard_prepared_scheduled_message(&self, reveal_key_id: &str) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let reveal_key_id = reveal_key_id.to_owned();
+        client_operation(cancelled, async move {
+            let reveal_key_id: &str = &reveal_key_id;
+            let result: Result<bool, crate::errors::BridgeError> = (async move {
+                let client = operation_client.unwaited(Unwaited::Local);
+                let value = {
+                    let _ = client;
+                    crate::wasm_client::messaging::discard_retained_scheduled(
+                        &operation_client,
+                        reveal_key_id,
+                    )
+                }
+                .await?;
+                Ok(value)
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
+    #[doc = r" Cancel a previously scheduled message that has not posted yet."]
+    #[doc = r""]
+    #[doc = r" `senderJid` is the original author for group schedules sent by this"]
+    #[doc = r" account; omit it for direct chats. Returns the acknowledgement the"]
+    #[doc = r" server gave the cancellation."]
+    # [wasm_bindgen (js_name = unscheduleMessage)]
+    #[wasm_bindgen(unchecked_return_type = "Promise<ScheduledUnscheduleResult>")]
+    pub fn unschedule_message(
+        &self,
+        chat_jid: &str,
+        message_id: &str,
+        reveal_key_id: &str,
+        sender_jid: Option<String>,
+    ) -> js_sys::Promise {
+        let operation_client = self.client.clone();
+        let cancelled = self.client.operation_cancellation();
+        let chat_jid = chat_jid.to_owned();
+        let message_id = message_id.to_owned();
+        let reveal_key_id = reveal_key_id.to_owned();
+        client_operation(cancelled, async move {
+            let chat_jid: &str = &chat_jid;
+            let message_id: &str = &message_id;
+            let reveal_key_id: &str = &reveal_key_id;
+            let result: Result<
+                Ts<crate::result_types::ScheduledUnscheduleResult>,
+                crate::errors::BridgeError,
+            > = (async move {
+                let to = parse_jid(chat_jid)?;
+                let client = operation_client.online().await?;
+                let value = {
+                    if reveal_key_id.is_empty() {
+                        return Err(crate::errors::invalid_arg(
+                            "revealKeyId",
+                            "reveal key ID must not be empty",
+                        ));
+                    }
+                    let sender = sender_jid.as_deref().map(parse_jid).transpose()?;
+                    let target = whatsapp_rust::MessageRef::new(
+                        &to,
+                        whatsapp_rust::MessageId::new(message_id).map_err(|error| {
+                            crate::errors::invalid_arg("messageId", error.to_string())
+                        })?,
+                        sender.as_ref(),
+                        true,
+                    )
+                    .map_err(|error| {
+                        crate::errors::message_reference_error(
+                            &error,
+                            "messageId",
+                            "chatJid",
+                            "senderJid",
+                        )
+                    })?;
+                    let result = client
+                        .scheduled()
+                        .unschedule(&target, reveal_key_id)
+                        .await?;
+                    let acknowledgement = match &result.acknowledgement {
+                        whatsapp_rust::ScheduledAcknowledgement::Accepted => "accepted",
+                        whatsapp_rust::ScheduledAcknowledgement::Rejected { .. } => "rejected",
+                        _ => "indeterminate",
+                    };
+                    crate::result_types::ScheduledUnscheduleData {
+                        message_id: result.send.message_id.into_string(),
+                        acknowledgement: acknowledgement.to_string(),
+                    }
+                };
+                to_ts(crate::result_types::project_scheduled_unschedule(&value))
+            })
+            .await;
+            result
+                .map(|value| {
+                    let _ = &value;
+                    value.into()
+                })
+                .map_err(Into::into)
+        })
+    }
 }

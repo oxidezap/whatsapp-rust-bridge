@@ -358,6 +358,27 @@ pub struct CoverPhotoUploadInput {
     pub timestamp: String,
 }
 
+/// Source values the scheduled-send projections read. The core has no single
+/// type carrying prepare-plus-publish output, so the operations assemble
+/// these from the prepared schedule and its publication result.
+pub(crate) struct ScheduledPreparationData {
+    pub message_id: String,
+    pub reveal_key_id: String,
+    pub reveal_key: Vec<u8>,
+    pub scheduled_at: f64,
+    pub envelope: Vec<u8>,
+}
+
+pub(crate) struct ScheduledPublicationData {
+    pub message_id: String,
+    pub acknowledgement: String,
+}
+
+pub(crate) struct ScheduledUnscheduleData {
+    pub message_id: String,
+    pub acknowledgement: String,
+}
+
 include!("wasm_client/generated/projections.rs");
 
 #[cfg(all(test, feature = "client-business"))]

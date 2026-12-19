@@ -883,6 +883,36 @@ pub fn protocol_violation<R: Into<String>>(reason: R) -> BridgeError {
     }
 }
 
+impl From<whatsapp_rust::ScheduledError> for BridgeError {
+    fn from(error: whatsapp_rust::ScheduledError) -> Self {
+        use whatsapp_rust::ScheduledError;
+        match &error {
+            ScheduledError::UnsupportedChat => invalid_arg("jid", error.to_string()),
+            ScheduledError::UnsupportedMessage => invalid_arg("message", error.to_string()),
+            // Account feature gates are not caller-argument faults and carry
+            // no server code, so they land on the operation name instead of
+            // inventing one.
+            ScheduledError::Disabled | ScheduledError::MediaDisabled => {
+                invalid_arg("schedule", error.to_string())
+            }
+            ScheduledError::OutsideWindow { .. } | ScheduledError::InvalidTimestamp => {
+                invalid_arg("sendAt", error.to_string())
+            }
+            ScheduledError::EmptyRevealKeyId => invalid_arg("revealKeyId", error.to_string()),
+            ScheduledError::AlreadyAttempted => invalid_arg("schedule", error.to_string()),
+            ScheduledError::AccountChanged => BridgeError::NotConnected,
+            ScheduledError::AckAlreadyPending => invalid_arg("messageId", error.to_string()),
+            ScheduledError::Target(_) => invalid_arg("messageId", error.to_string()),
+            ScheduledError::Crypto(_) => BridgeError::Crypto {
+                operation: error.to_string(),
+            },
+            ScheduledError::Send(SendError::NotLoggedIn) => BridgeError::NotConnected,
+            ScheduledError::Send(source) => Self::from_error_chain(source),
+            _ => Self::from_error_chain(&error),
+        }
+    }
+}
+
 impl From<CommunityError> for BridgeError {
     fn from(error: CommunityError) -> Self {
         match error {
@@ -1073,6 +1103,12 @@ mod tests {
             assert_eq!(payload["kind"], "invalid-argument");
             assert_eq!(payload["field"], field);
         }
+    }
+
+    #[test]
+    fn scheduled_not_logged_in_maps_to_not_connected() {
+        let error = BridgeError::from(whatsapp_rust::ScheduledError::Send(SendError::NotLoggedIn));
+        assert!(matches!(error, BridgeError::NotConnected));
     }
 
     #[test]
