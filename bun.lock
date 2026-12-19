@@ -13,7 +13,7 @@
         "pkg-pr-new": "^0.0.93",
         "terser": "5.51.2",
         "ts-proto": "^2.18.3",
-        "typescript": "^7.0.2",
+        "typescript": "7.0.2",
       },
     },
   },

@@ -58,6 +58,12 @@ const PUBLISHED: Record<string, string> = {
   scheduled_message_revealed: "ScheduledMessageRevealed",
   scheduled_message_posted: "ScheduledMessagePosted",
   chat_theme_update: "ChatThemeUpdate",
+  device_agent_update: "DeviceAgentUpdate",
+  chat_assignment_update: "ChatAssignmentUpdate",
+  username_set: "UsernameSet",
+  username_delete: "UsernameDelete",
+  own_username_update:
+    "{ lid: Jid; info?: { username?: string | null; state?: string | null; context?: string | null } | null; from?: Jid | null; stanza_id?: string | null; offline?: string | null }",
   contact_update: "ContactUpdate",
   pin_update: "PinUpdate",
   mute_update: "MuteUpdate",
