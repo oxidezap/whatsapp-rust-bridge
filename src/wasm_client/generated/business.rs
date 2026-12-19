@@ -438,9 +438,7 @@ impl WasmWhatsAppClient {
         })
     }
     #[doc = r" List linked business agents only from a complete synced"]
-    #[doc = r" snapshot. `complete` false means the regular collection"]
-    #[doc = r" has not finished one and `agents` must not be read as"]
-    #[doc = r" the directory."]
+    #[doc = r" snapshot. The incomplete variant carries no agents."]
     # [wasm_bindgen (js_name = getBusinessAgentsIfComplete)]
     #[wasm_bindgen(unchecked_return_type = "Promise<BusinessAgentsIfCompleteResult>")]
     pub fn get_business_agents_if_complete(&self) -> js_sys::Promise {
@@ -484,7 +482,7 @@ impl WasmWhatsAppClient {
         })
     }
     #[doc = r" The agent assigned to a chat, only from a complete synced"]
-    #[doc = r" snapshot. `complete` false never carries an agent."]
+    #[doc = r" snapshot. The incomplete variant never carries an agent."]
     # [wasm_bindgen (js_name = getAssignedAgentIfComplete)]
     #[wasm_bindgen(unchecked_return_type = "Promise<AssignedAgentIfCompleteResult>")]
     pub fn get_assigned_agent_if_complete(&self, jid: &str) -> js_sys::Promise {
@@ -529,7 +527,7 @@ impl WasmWhatsAppClient {
         })
     }
     #[doc = r" Chat JIDs assigned to one agent, only from a complete"]
-    #[doc = r" synced snapshot. `complete` false never carries chats."]
+    #[doc = r" synced snapshot. The incomplete variant never carries chats."]
     # [wasm_bindgen (js_name = getAssignedChatsIfComplete)]
     #[wasm_bindgen(unchecked_return_type = "Promise<AssignedChatsIfCompleteResult>")]
     pub fn get_assigned_chats_if_complete(&self, agent_id: &str) -> js_sys::Promise {
