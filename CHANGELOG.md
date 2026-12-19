@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.28.3](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.28.2...v0.28.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** update whatsapp-rust to 7e29927 and bump dependency groups ([#212](https://github.com/oxidezap/whatsapp-rust-bridge/issues/212)) ([19bcf4e](https://github.com/oxidezap/whatsapp-rust-bridge/commit/19bcf4eb702f0dbee45efa9a06afa72d4b01160f))
+* **deps:** update whatsapp-rust to f8ec5acd and align bridge event types ([#207](https://github.com/oxidezap/whatsapp-rust-bridge/issues/207)) ([84ff709](https://github.com/oxidezap/whatsapp-rust-bridge/commit/84ff709156220193b23b2ac013d45fb2e36a7c94))
+
 ## [0.28.2](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.28.1...v0.28.2) (2026-12-08)
 
 
