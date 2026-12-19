@@ -46,7 +46,9 @@ test("generated operations preserve the published method contracts", async () =>
     expect(methods.length, name).toBe(1);
     const legacy = name === "deleteMessageForMe"
       ? signature.replace("): Promise", ", participant?: string | null): Promise")
-      : signature;
+      : name === "uploadMedia"
+        ? signature.replace("): Promise", ", media_key?: Uint8Array | number[] | null): Promise")
+        : signature;
     // wasm-bindgen 0.2.130 also accepts JS arrays for borrowed byte-slice inputs.
     const expected = legacy.replace(/(\w+: Uint8Array)(?=[,)])/g, "$1 | number[]");
     expect(methods[0]!.getText(source).replace(/\s+/g, " "), name).toBe(expected);
