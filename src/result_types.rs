@@ -468,3 +468,85 @@ pub enum AssignedChatsIfCompleteResult {
     #[serde(rename = "incomplete")]
     Incomplete,
 }
+
+#[cfg(test)]
+mod gated_directory_result_tests {
+    use super::*;
+
+    fn synthetic_agent() -> whatsapp_rust::wacore::types::events::BusinessAgent {
+        whatsapp_rust::wacore::types::events::BusinessAgent::builder()
+            .id("agent-1".to_owned())
+            .name("Desk".to_owned())
+            .maybe_device_id(Some(0))
+            .deleted(false)
+            .is_me(true)
+            .build()
+    }
+
+    // Coverage note: these tests pin the exported conversion and wire
+    // shapes only. They construct result values directly, so readiness
+    // itself is not exercised here; the SDK's own tests prove when a
+    // snapshot may read as complete.
+    #[cfg(feature = "client-business")]
+    #[test]
+    fn project_business_agent_maps_every_field() {
+        let projected = project_business_agent(&synthetic_agent());
+        assert_eq!(projected.id, "agent-1");
+        assert_eq!(projected.name, "Desk");
+        assert_eq!(projected.device_id, Some(0));
+        assert!(!projected.deleted);
+        assert!(projected.is_me);
+    }
+
+    #[cfg(feature = "client-business")]
+    #[test]
+    fn gated_results_serialize_complete_and_incomplete_shapes() {
+        let agent = project_business_agent(&synthetic_agent());
+        assert_eq!(
+            serde_json::to_string(&BusinessAgentsIfCompleteResult::Complete {
+                agents: vec![agent.clone()],
+            })
+            .unwrap(),
+            r#"{"state":"complete","agents":[{"id":"agent-1","name":"Desk","deviceId":0,"deleted":false,"isMe":true}]}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&BusinessAgentsIfCompleteResult::Complete { agents: vec![] })
+                .unwrap(),
+            r#"{"state":"complete","agents":[]}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&BusinessAgentsIfCompleteResult::Incomplete).unwrap(),
+            r#"{"state":"incomplete"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&AssignedAgentIfCompleteResult::Complete { agent: Some(agent) })
+                .unwrap(),
+            r#"{"state":"complete","agent":{"id":"agent-1","name":"Desk","deviceId":0,"deleted":false,"isMe":true}}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&AssignedAgentIfCompleteResult::Complete { agent: None })
+                .unwrap(),
+            r#"{"state":"complete","agent":null}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&AssignedAgentIfCompleteResult::Incomplete).unwrap(),
+            r#"{"state":"incomplete"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&AssignedChatsIfCompleteResult::Complete {
+                chats: vec!["15550000001@s.whatsapp.net".to_owned()],
+            })
+            .unwrap(),
+            r#"{"state":"complete","chats":["15550000001@s.whatsapp.net"]}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&AssignedChatsIfCompleteResult::Complete { chats: vec![] })
+                .unwrap(),
+            r#"{"state":"complete","chats":[]}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&AssignedChatsIfCompleteResult::Incomplete).unwrap(),
+            r#"{"state":"incomplete"}"#
+        );
+    }
+}
