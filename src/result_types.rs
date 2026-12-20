@@ -501,56 +501,91 @@ mod gated_directory_result_tests {
     }
 
     #[test]
-    fn gated_results_serialize_complete_and_incomplete_shapes() {
+    fn gated_results_cross_the_boundary_with_the_production_conversion() {
+        // Exercise the same `to_ts`/`Tsify` conversion the exported
+        // operations use, then assert on the resulting `JsValue` shapes
+        // a JS consumer actually receives.
+        fn to_js<T>(value: T) -> wasm_bindgen::JsValue
+        where
+            T: Tsify + serde::Serialize,
+        {
+            crate::wasm_client::to_ts(value).unwrap().into()
+        }
+        fn field(value: &wasm_bindgen::JsValue, name: &str) -> wasm_bindgen::JsValue {
+            js_sys::Reflect::get(value, &name.into()).unwrap()
+        }
+        fn state_of(value: &wasm_bindgen::JsValue) -> String {
+            field(value, "state")
+                .as_string()
+                .expect("state is a string")
+        }
+        fn has(value: &wasm_bindgen::JsValue, name: &str) -> bool {
+            js_sys::Reflect::has(value, &name.into()).unwrap()
+        }
+
         let agent = project_business_agent(&synthetic_agent());
         let second_agent = project_business_agent(&synthetic_agent());
+
+        let agents = to_js(BusinessAgentsIfCompleteResult::Complete {
+            agents: vec![agent],
+        });
+        assert_eq!(state_of(&agents), "complete");
+        let agents_array = js_sys::Array::from(&field(&agents, "agents"));
+        assert_eq!(agents_array.length(), 1);
+        let first = agents_array.get(0);
+        assert_eq!(field(&first, "id").as_string().unwrap(), "agent-1");
+        assert_eq!(field(&first, "deviceId").as_f64(), Some(0.0));
+        assert_eq!(field(&first, "isMe").as_bool(), Some(true));
+
+        let empty_agents = to_js(BusinessAgentsIfCompleteResult::Complete { agents: vec![] });
+        assert_eq!(state_of(&empty_agents), "complete");
         assert_eq!(
-            serde_json::to_string(&BusinessAgentsIfCompleteResult::Complete {
-                agents: vec![agent],
-            })
-            .unwrap(),
-            r#"{"state":"complete","agents":[{"id":"agent-1","name":"Desk","deviceId":0,"deleted":false,"isMe":true}]}"#
+            js_sys::Array::from(&field(&empty_agents, "agents")).length(),
+            0
         );
+
+        let incomplete_agents = to_js(BusinessAgentsIfCompleteResult::Incomplete);
+        assert_eq!(state_of(&incomplete_agents), "incomplete");
+        assert!(!has(&incomplete_agents, "agents"));
+
+        let assigned = to_js(AssignedAgentIfCompleteResult::Complete {
+            agent: Some(second_agent),
+        });
+        assert_eq!(state_of(&assigned), "complete");
         assert_eq!(
-            serde_json::to_string(&BusinessAgentsIfCompleteResult::Complete { agents: vec![] })
-                .unwrap(),
-            r#"{"state":"complete","agents":[]}"#
+            field(&field(&assigned, "agent"), "id").as_string().unwrap(),
+            "agent-1"
         );
+
+        let unassigned = to_js(AssignedAgentIfCompleteResult::Complete { agent: None });
+        assert_eq!(state_of(&unassigned), "complete");
+        assert!(has(&unassigned, "agent"));
+        assert!(field(&unassigned, "agent").is_null());
+
+        let incomplete_agent = to_js(AssignedAgentIfCompleteResult::Incomplete);
+        assert_eq!(state_of(&incomplete_agent), "incomplete");
+        assert!(!has(&incomplete_agent, "agent"));
+
+        let chats = to_js(AssignedChatsIfCompleteResult::Complete {
+            chats: vec!["15550000001@s.whatsapp.net".to_owned()],
+        });
+        assert_eq!(state_of(&chats), "complete");
+        let chats_array = js_sys::Array::from(&field(&chats, "chats"));
+        assert_eq!(chats_array.length(), 1);
         assert_eq!(
-            serde_json::to_string(&BusinessAgentsIfCompleteResult::Incomplete).unwrap(),
-            r#"{"state":"incomplete"}"#
+            chats_array.get(0).as_string().unwrap(),
+            "15550000001@s.whatsapp.net"
         );
+
+        let empty_chats = to_js(AssignedChatsIfCompleteResult::Complete { chats: vec![] });
+        assert_eq!(state_of(&empty_chats), "complete");
         assert_eq!(
-            serde_json::to_string(&AssignedAgentIfCompleteResult::Complete {
-                agent: Some(second_agent)
-            })
-            .unwrap(),
-            r#"{"state":"complete","agent":{"id":"agent-1","name":"Desk","deviceId":0,"deleted":false,"isMe":true}}"#
+            js_sys::Array::from(&field(&empty_chats, "chats")).length(),
+            0
         );
-        assert_eq!(
-            serde_json::to_string(&AssignedAgentIfCompleteResult::Complete { agent: None })
-                .unwrap(),
-            r#"{"state":"complete","agent":null}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&AssignedAgentIfCompleteResult::Incomplete).unwrap(),
-            r#"{"state":"incomplete"}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&AssignedChatsIfCompleteResult::Complete {
-                chats: vec!["15550000001@s.whatsapp.net".to_owned()],
-            })
-            .unwrap(),
-            r#"{"state":"complete","chats":["15550000001@s.whatsapp.net"]}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&AssignedChatsIfCompleteResult::Complete { chats: vec![] })
-                .unwrap(),
-            r#"{"state":"complete","chats":[]}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&AssignedChatsIfCompleteResult::Incomplete).unwrap(),
-            r#"{"state":"incomplete"}"#
-        );
+
+        let incomplete_chats = to_js(AssignedChatsIfCompleteResult::Incomplete);
+        assert_eq!(state_of(&incomplete_chats), "incomplete");
+        assert!(!has(&incomplete_chats, "chats"));
     }
 }
