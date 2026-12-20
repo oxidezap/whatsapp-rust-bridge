@@ -469,9 +469,12 @@ pub enum AssignedChatsIfCompleteResult {
     Incomplete,
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "client-business"))]
 mod gated_directory_result_tests {
     use super::*;
+    // Alias `#[test]` -> wasm_bindgen_test so these run on wasm32 via
+    // `wasm-pack test --node` (the crate has no native test target).
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn synthetic_agent() -> whatsapp_rust::wacore::types::events::BusinessAgent {
         whatsapp_rust::wacore::types::events::BusinessAgent::builder()
@@ -487,7 +490,6 @@ mod gated_directory_result_tests {
     // shapes only. They construct result values directly, so readiness
     // itself is not exercised here; the SDK's own tests prove when a
     // snapshot may read as complete.
-    #[cfg(feature = "client-business")]
     #[test]
     fn project_business_agent_maps_every_field() {
         let projected = project_business_agent(&synthetic_agent());
@@ -498,13 +500,13 @@ mod gated_directory_result_tests {
         assert!(projected.is_me);
     }
 
-    #[cfg(feature = "client-business")]
     #[test]
     fn gated_results_serialize_complete_and_incomplete_shapes() {
         let agent = project_business_agent(&synthetic_agent());
+        let second_agent = project_business_agent(&synthetic_agent());
         assert_eq!(
             serde_json::to_string(&BusinessAgentsIfCompleteResult::Complete {
-                agents: vec![agent.clone()],
+                agents: vec![agent],
             })
             .unwrap(),
             r#"{"state":"complete","agents":[{"id":"agent-1","name":"Desk","deviceId":0,"deleted":false,"isMe":true}]}"#
@@ -519,8 +521,10 @@ mod gated_directory_result_tests {
             r#"{"state":"incomplete"}"#
         );
         assert_eq!(
-            serde_json::to_string(&AssignedAgentIfCompleteResult::Complete { agent: Some(agent) })
-                .unwrap(),
+            serde_json::to_string(&AssignedAgentIfCompleteResult::Complete {
+                agent: Some(second_agent)
+            })
+            .unwrap(),
             r#"{"state":"complete","agent":{"id":"agent-1","name":"Desk","deviceId":0,"deleted":false,"isMe":true}}"#
         );
         assert_eq!(
