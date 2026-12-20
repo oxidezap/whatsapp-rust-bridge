@@ -560,7 +560,7 @@ mod gated_directory_result_tests {
         let unassigned = to_js(AssignedAgentIfCompleteResult::Complete { agent: None });
         assert_eq!(state_of(&unassigned), "complete");
         assert!(has(&unassigned, "agent"));
-        assert!(field(&unassigned, "agent").is_null());
+        assert!(field(&unassigned, "agent").is_undefined());
 
         let incomplete_agent = to_js(AssignedAgentIfCompleteResult::Incomplete);
         assert_eq!(state_of(&incomplete_agent), "incomplete");
