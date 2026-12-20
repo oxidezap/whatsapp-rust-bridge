@@ -3799,6 +3799,9 @@ fn apply_cache_entry_simple(
 }
 
 /// Shared: apply ttlSecs and capacity from a JS object to a CacheEntryConfig.
+/// Fractional seconds keep their sub-second precision, matching the
+/// millisecond TTLs JS callers configure; non-positive values mean no
+/// expiry, as before.
 fn apply_ttl_capacity(
     obj: &JsValue,
     entry: &mut whatsapp_rust::CacheEntryConfig,
@@ -3809,7 +3812,7 @@ fn apply_ttl_capacity(
         && let Some(secs) = ttl.as_f64()
     {
         entry.timeout = if secs > 0.0 {
-            Some(Duration::from_secs(secs as u64))
+            Some(Duration::try_from_secs_f64(secs).unwrap_or(Duration::MAX))
         } else {
             None
         };
@@ -3822,6 +3825,41 @@ fn apply_ttl_capacity(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod ttl_capacity_tests {
+    use super::*;
+    // Alias `#[test]` -> wasm_bindgen_test so these run on wasm32 via
+    // `wasm-pack test --node` (the crate has no native test target).
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    fn entry_with_ttl(secs: f64) -> whatsapp_rust::CacheEntryConfig {
+        let obj = js_sys::Object::new();
+        js_sys::Reflect::set(&obj, &"ttlSecs".into(), &secs.into()).unwrap();
+        let mut entry = whatsapp_rust::CacheEntryConfig::new(None, 0);
+        apply_ttl_capacity(&obj.into(), &mut entry).unwrap();
+        entry
+    }
+
+    #[test]
+    fn fractional_seconds_keep_subsecond_precision() {
+        use std::time::Duration;
+        assert_eq!(
+            entry_with_ttl(1.5).timeout,
+            Some(Duration::from_millis(1500))
+        );
+        assert_eq!(
+            entry_with_ttl(0.5).timeout,
+            Some(Duration::from_millis(500))
+        );
+    }
+
+    #[test]
+    fn non_positive_seconds_mean_no_expiry() {
+        assert_eq!(entry_with_ttl(0.0).timeout, None);
+        assert_eq!(entry_with_ttl(-1.0).timeout, None);
+    }
 }
 
 #[cfg(test)]
