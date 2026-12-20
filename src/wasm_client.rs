@@ -12,6 +12,7 @@
     not(all(
         feature = "client-business",
         feature = "client-chat-actions",
+        feature = "client-chat-theme",
         feature = "client-contacts",
         feature = "client-groups",
         feature = "client-media",
@@ -3198,6 +3199,8 @@ pub struct WasmWhatsAppClient {
 mod business;
 #[cfg(feature = "client-chat-actions")]
 mod chat_actions;
+#[cfg(feature = "client-chat-theme")]
+mod chat_theme;
 mod connection;
 #[cfg(feature = "client-contacts")]
 mod contacts;
