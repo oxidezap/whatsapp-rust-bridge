@@ -146,7 +146,15 @@ describe("binary node codec exports", () => {
         { tag: "iq", attrs: {}, content: [{ tag: "a", attrs: { n: 1 }, content: "" }] },
         { tag: "", attrs: {}, content: "" },
       ];
-      for (const node of bad) {
+      const hostileAttrs = { tag: "iq", content: "x" };
+      Object.defineProperty(hostileAttrs, "attrs", {
+        get() { throw new Error("no attrs"); },
+      });
+      const hostileContent = { tag: "iq", attrs: {} };
+      Object.defineProperty(hostileContent, "content", {
+        get() { throw new Error("no content"); },
+      });
+      for (const node of [...bad, hostileAttrs, hostileContent]) {
         try {
           encodeBinaryNode(node);
           console.log("no-throw");
@@ -157,7 +165,7 @@ describe("binary node codec exports", () => {
     `;
     const result = run(script);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString().trim()).toBe("invalid-argument:node\n".repeat(7).trimEnd());
+    expect(result.stdout.toString().trim()).toBe("invalid-argument:node\n".repeat(9).trimEnd());
   });
 
   test("accepts absent attrs, null content, and Buffer bytes", () => {

@@ -3443,7 +3443,8 @@ fn js_to_node(val: &JsValue) -> Result<wacore_binary::node::Node, crate::errors:
         .ok_or_else(|| crate::errors::internal("tag must be a string"))?;
 
     // Parse attrs: Record<string, string> → Vec<(Cow, NodeValue)>
-    let attrs_val = js_sys::Reflect::get(val, &"attrs".into()).unwrap_or(JsValue::UNDEFINED);
+    let attrs_val = js_sys::Reflect::get(val, &"attrs".into())
+        .map_err(|e| invalid(format!("malformed attrs: {e:?}")))?;
     let mut attrs = Attrs::new();
     if attrs_val.is_object() && !attrs_val.is_undefined() && !attrs_val.is_null() {
         let keys = js_sys::Object::keys(&js_sys::Object::from(attrs_val.clone()));
@@ -3464,7 +3465,8 @@ fn js_to_node(val: &JsValue) -> Result<wacore_binary::node::Node, crate::errors:
     }
 
     // Parse content
-    let content_val = js_sys::Reflect::get(val, &"content".into()).unwrap_or(JsValue::UNDEFINED);
+    let content_val = js_sys::Reflect::get(val, &"content".into())
+        .map_err(|e| invalid(format!("malformed content: {e:?}")))?;
     let content = if content_val.is_undefined() || content_val.is_null() {
         None
     } else if content_val.is_string() {
@@ -3472,7 +3474,10 @@ fn js_to_node(val: &JsValue) -> Result<wacore_binary::node::Node, crate::errors:
             content_val.as_string().unwrap_or_default().into(),
         ))
     } else if content_val.is_instance_of::<js_sys::Uint8Array>() {
-        let arr = js_sys::Uint8Array::from(content_val);
+        // `unchecked_ref` wraps the caller's typed array without the
+        // copying constructor `Uint8Array::from` performs; `to_vec` is
+        // then the single owned copy the Rust node requires.
+        let arr = content_val.unchecked_ref::<js_sys::Uint8Array>();
         Some(NodeContent::Bytes(arr.to_vec()))
     } else if js_sys::Array::is_array(&content_val) {
         let arr = js_sys::Array::from(&content_val);
@@ -3568,9 +3573,10 @@ fn js_to_node_strict(
 /// serial: no client, connection, or key state is involved.
 #[wasm_bindgen(js_name = encodeBinaryNode)]
 pub fn encode_binary_node(node: JsValue) -> Result<Vec<u8>, crate::errors::BridgeError> {
-    // A malformed node is the caller's argument, never an internal fault:
-    // js_to_node reports shape problems as internal for its send-path
-    // callers, so reclassify them here at the codec boundary.
+    // The strict converter owns shape validation at this boundary:
+    // every malformed level — including properties whose getters
+    // throw — refuses as the caller's invalid argument on `node`,
+    // never as an internal fault and never as silently dropped data.
     let node = js_to_node_strict(&node)?;
     wacore_binary::marshal::marshal(&node)
         .map_err(|error| crate::errors::invalid_arg("node", error.to_string()))
