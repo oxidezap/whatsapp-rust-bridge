@@ -149,7 +149,7 @@ web-sys = { version = "0.3.107", features = [
 # feature pulls no media backend and no extra crates — it is the control
 # plane only, and starting media without an injected backend stays a typed
 # error in the core.
-whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "3697980f384f2c83b3851aad814fb2f8b65deb9f", default-features = false, features = ["voip-control"] }
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "6ab2443ec577237f16967a2ca4a7dd7987a0c438", default-features = false, features = ["voip-control"] }
 
 # Runs the crate's `#[test]` unit tests on wasm32 in Node via
 # `wasm-pack test --node` — plain `cargo test` can't, because the crate only

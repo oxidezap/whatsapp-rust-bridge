@@ -126,7 +126,7 @@ fn make_js_event(event_type: &'static str, data: &JsValue) -> Result<JsValue, Js
 /// unlike a deserialization failure (mapped per call site to
 /// `InvalidArgument` with the argument's name) this always becomes
 /// `Internal`.
-fn to_ts<T>(value: T) -> Result<Ts<T>, crate::errors::BridgeError>
+pub(crate) fn to_ts<T>(value: T) -> Result<Ts<T>, crate::errors::BridgeError>
 where
     T: Tsify + serde::Serialize,
 {

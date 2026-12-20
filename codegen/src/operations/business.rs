@@ -415,7 +415,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                 )?;
                 to_ts(result)
             }),
-            output: ReturnAdapter::MapError,
+            output: ReturnAdapter::Direct,
         },
         Operation {
             attributes: attributes(quote!(
@@ -453,7 +453,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                     })?;
                 to_ts(result)
             }),
-            output: ReturnAdapter::MapError,
+            output: ReturnAdapter::Direct,
         },
         Operation {
             attributes: attributes(quote!(
@@ -486,7 +486,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                     })?;
                 to_ts(result)
             }),
-            output: ReturnAdapter::MapError,
+            output: ReturnAdapter::Direct,
         },
         Operation {
             attributes: attributes(quote!(

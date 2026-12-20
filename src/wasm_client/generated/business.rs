@@ -470,7 +470,6 @@ impl WasmWhatsAppClient {
                         to_ts(result)
                     }
                     .await
-                    .map_err(crate::errors::BridgeError::from)
                 })
                 .await;
             result
@@ -515,7 +514,6 @@ impl WasmWhatsAppClient {
                     to_ts(result)
                 }
                 .await
-                .map_err(crate::errors::BridgeError::from)
             })
             .await;
             result
@@ -557,7 +555,6 @@ impl WasmWhatsAppClient {
                     to_ts(result)
                 }
                 .await
-                .map_err(crate::errors::BridgeError::from)
             })
             .await;
             result
