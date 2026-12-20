@@ -3488,6 +3488,81 @@ fn js_to_node(val: &JsValue) -> Result<wacore_binary::node::Node, crate::errors:
     Ok(Node::new(Cow::Owned(tag), attrs, content))
 }
 
+/// Strict one-pass conversion for the pure codec export. Unlike
+/// [`js_to_node`] (the lenient send-path conversion, unchanged), every
+/// level must match the public node shape exactly: a string tag,
+/// string-valued attributes, and content that is a string, bytes, a
+/// child array, or absent/null. Anything else is the caller's invalid
+/// argument — never a silently coerced or dropped field. Each property
+/// is read once; nothing is validated-then-reread or cloned ahead.
+fn js_to_node_strict(
+    val: &JsValue,
+) -> Result<wacore_binary::node::Node, crate::errors::BridgeError> {
+    use std::borrow::Cow;
+    use wacore_binary::node::{Attrs, Node, NodeContent, NodeValue};
+
+    let invalid = |reason: String| crate::errors::invalid_arg("node", reason);
+    if !val.is_object() || js_sys::Array::is_array(val) {
+        return Err(invalid(
+            "node must be an object with tag, attrs, and content".to_owned(),
+        ));
+    }
+    let tag = js_sys::Reflect::get(val, &"tag".into())
+        .map_err(|e| invalid(format!("missing tag: {e:?}")))?
+        .as_string()
+        .filter(|tag| !tag.is_empty())
+        .ok_or_else(|| invalid("tag must be a non-empty string".to_owned()))?;
+
+    let attrs_val = js_sys::Reflect::get(val, &"attrs".into()).unwrap_or(JsValue::UNDEFINED);
+    let mut attrs = Attrs::new();
+    if !attrs_val.is_undefined() && !attrs_val.is_null() {
+        if !attrs_val.is_object() || js_sys::Array::is_array(&attrs_val) {
+            return Err(invalid("attrs must be an object of strings".to_owned()));
+        }
+        let keys = js_sys::Object::keys(&js_sys::Object::from(attrs_val.clone()));
+        for i in 0..keys.length() {
+            let key = keys.get(i).as_string().unwrap_or_default();
+            let value = js_sys::Reflect::get(&attrs_val, &key.as_str().into())
+                .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?;
+            let val_str = value
+                .as_string()
+                .ok_or_else(|| invalid(format!("attr {key} must be a string")))?;
+            if val_str.contains('@')
+                && let Ok(jid) = val_str.parse::<wacore_binary::jid::Jid>()
+            {
+                attrs.push(Cow::Owned(key), NodeValue::Jid(jid));
+                continue;
+            }
+            attrs.push(Cow::Owned(key), NodeValue::String(val_str.into()));
+        }
+    }
+
+    let content_val = js_sys::Reflect::get(val, &"content".into()).unwrap_or(JsValue::UNDEFINED);
+    let content = if content_val.is_undefined() || content_val.is_null() {
+        None
+    } else if content_val.is_string() {
+        Some(NodeContent::String(
+            content_val.as_string().unwrap_or_default().into(),
+        ))
+    } else if content_val.is_instance_of::<js_sys::Uint8Array>() {
+        let arr = js_sys::Uint8Array::from(content_val);
+        Some(NodeContent::Bytes(arr.to_vec()))
+    } else if js_sys::Array::is_array(&content_val) {
+        let arr = js_sys::Array::from(&content_val);
+        let mut children = Vec::with_capacity(arr.length() as usize);
+        for i in 0..arr.length() {
+            children.push(js_to_node_strict(&arr.get(i))?);
+        }
+        Some(NodeContent::Nodes(children))
+    } else {
+        return Err(invalid(
+            "content must be a string, bytes, an array of child nodes, or absent".to_owned(),
+        ));
+    };
+
+    Ok(Node::new(Cow::Owned(tag), attrs, content))
+}
+
 /// Encode a `{ tag, attrs, content }` binary node into its packed frame
 /// bytes, format byte included, using the core binary codec. Purely
 /// serial: no client, connection, or key state is involved.
@@ -3496,8 +3571,7 @@ pub fn encode_binary_node(node: JsValue) -> Result<Vec<u8>, crate::errors::Bridg
     // A malformed node is the caller's argument, never an internal fault:
     // js_to_node reports shape problems as internal for its send-path
     // callers, so reclassify them here at the codec boundary.
-    let node =
-        js_to_node(&node).map_err(|error| crate::errors::invalid_arg("node", error.to_string()))?;
+    let node = js_to_node_strict(&node)?;
     wacore_binary::marshal::marshal(&node)
         .map_err(|error| crate::errors::invalid_arg("node", error.to_string()))
 }

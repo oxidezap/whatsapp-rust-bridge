@@ -133,4 +133,54 @@ describe("binary node codec exports", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout.toString().trim()).toBe("invalid-argument:node\ninvalid-argument:node");
   });
+
+  test("rejects nodes js_to_node would silently coerce or truncate", () => {
+    const script = `
+      ${host}
+      const bad = [
+        { tag: "iq", attrs: { id: 123 }, content: "x" },
+        { tag: "iq", attrs: {}, content: { text: "hello" } },
+        { tag: "iq", attrs: {}, content: {} },
+        { tag: "iq", attrs: {}, content: 5 },
+        { tag: "iq", attrs: [], content: "" },
+        { tag: "iq", attrs: {}, content: [{ tag: "a", attrs: { n: 1 }, content: "" }] },
+        { tag: "", attrs: {}, content: "" },
+      ];
+      for (const node of bad) {
+        try {
+          encodeBinaryNode(node);
+          console.log("no-throw");
+        } catch (error) {
+          console.log(String(error?.kind) + ":" + String(error?.field));
+        }
+      }
+    `;
+    const result = run(script);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString().trim()).toBe("invalid-argument:node\n".repeat(7).trimEnd());
+  });
+
+  test("accepts absent attrs, null content, and Buffer bytes", () => {
+    const script = `
+      ${host}
+      const bare = decodeBinaryNode(encodeBinaryNode({ tag: "iq" }));
+      const nulled = decodeBinaryNode(encodeBinaryNode({ tag: "iq", attrs: null, content: null }));
+      const buffered = decodeBinaryNode(
+        encodeBinaryNode({ tag: "bytes", attrs: {}, content: Buffer.from([7, 8]) })
+      );
+      console.log(JSON.stringify({
+        bareTag: bare.tag,
+        bareContent: bare.content ?? null,
+        nulledTag: nulled.tag,
+        bytes: [...buffered.content],
+      }));
+    `;
+    const result = run(script);
+    expect(result.exitCode).toBe(0);
+    const out = JSON.parse(result.stdout.toString().trim());
+    expect(out.bareTag).toBe("iq");
+    expect(out.bareContent).toBeNull();
+    expect(out.nulledTag).toBe("iq");
+    expect(out.bytes).toEqual([7, 8]);
+  });
 });
