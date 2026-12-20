@@ -384,5 +384,135 @@ pub(super) fn catalog() -> Vec<Operation> {
             call: parse_quote!(client.chat_assignments().unassign_chat(&target)),
             output: ReturnAdapter::MapError,
         },
+        Operation {
+            attributes: attributes(quote!(
+                /// List linked business agents only from a complete synced
+                /// snapshot. The incomplete variant carries no agents.
+                #[wasm_bindgen(js_name = getBusinessAgentsIfComplete)]
+            )),
+            signature: parse_quote!(
+                async fn get_business_agents_if_complete(
+                    &self,
+                ) -> Result<Ts<crate::result_types::BusinessAgentsIfCompleteResult>, crate::errors::BridgeError>
+            ),
+            inputs: vec![],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(async {
+                let result = client.chat_assignments().agents_if_complete().await.map(
+                    |agents| match agents {
+                        Some(agents) => {
+                            crate::result_types::BusinessAgentsIfCompleteResult::Complete {
+                                agents: agents
+                                    .iter()
+                                    .map(crate::result_types::project_business_agent)
+                                    .collect(),
+                            }
+                        }
+                        None => crate::result_types::BusinessAgentsIfCompleteResult::Incomplete,
+                    },
+                )?;
+                to_ts(result)
+            }),
+            output: ReturnAdapter::Direct,
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// The agent assigned to a chat, only from a complete synced
+                /// snapshot. The incomplete variant never carries an agent.
+                #[wasm_bindgen(js_name = getAssignedAgentIfComplete)]
+            )),
+            signature: parse_quote!(
+                async fn get_assigned_agent_if_complete(
+                    &self,
+                    jid: &str,
+                ) -> Result<Ts<crate::result_types::AssignedAgentIfCompleteResult>, crate::errors::BridgeError>
+            ),
+            inputs: vec![Input::Jid {
+                binding: parse_quote!(target),
+                value: parse_quote!(jid),
+            }],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(async {
+                let result = client
+                    .chat_assignments()
+                    .assigned_agent_if_complete(&target)
+                    .await
+                    .map(|agent| match agent {
+                        Some(agent) => {
+                            crate::result_types::AssignedAgentIfCompleteResult::Complete {
+                                agent: agent
+                                    .as_ref()
+                                    .map(crate::result_types::project_business_agent),
+                            }
+                        }
+                        None => crate::result_types::AssignedAgentIfCompleteResult::Incomplete,
+                    })?;
+                to_ts(result)
+            }),
+            output: ReturnAdapter::Direct,
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// Chat JIDs assigned to one agent, only from a complete
+                /// synced snapshot. The incomplete variant never carries chats.
+                #[wasm_bindgen(js_name = getAssignedChatsIfComplete)]
+            )),
+            signature: parse_quote!(
+                async fn get_assigned_chats_if_complete(
+                    &self,
+                    agent_id: &str,
+                ) -> Result<Ts<crate::result_types::AssignedChatsIfCompleteResult>, crate::errors::BridgeError>
+            ),
+            inputs: vec![],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(async {
+                let result = client
+                    .chat_assignments()
+                    .assigned_chats_if_complete(agent_id)
+                    .await
+                    .map(|chats| match chats {
+                        Some(chats) => {
+                            crate::result_types::AssignedChatsIfCompleteResult::Complete {
+                                chats: chats.into_iter().map(|jid| jid.to_string()).collect(),
+                            }
+                        }
+                        None => crate::result_types::AssignedChatsIfCompleteResult::Incomplete,
+                    })?;
+                to_ts(result)
+            }),
+            output: ReturnAdapter::Direct,
+        },
+        Operation {
+            attributes: attributes(quote!(
+                /// Replay the regular app-state collection from the
+                /// beginning so assignment reads can complete. Concurrent
+                /// resyncs coalesce in the core sync machinery.
+                #[wasm_bindgen(js_name = syncChatAssignments)]
+            )),
+            signature: parse_quote!(
+                async fn sync_chat_assignments(
+                    &self,
+                ) -> Result<(), crate::errors::BridgeError>
+            ),
+            inputs: vec![],
+            boundary: Boundary::AsyncOwned,
+            evaluation: Evaluation::AwaitFallible,
+            admission: Admission::Online,
+            call: parse_quote!(async {
+                client
+                    .resync_app_state_collection(
+                        whatsapp_rust::wacore::appstate::schemas::WAPatchName::Regular,
+                    )
+                    .await
+                    .map(|_| ())
+            }),
+            output: ReturnAdapter::MapError,
+        },
     ]
 }
