@@ -614,11 +614,22 @@ pub(crate) fn chat_theme_bridge_error(
                         "theme"
                     }
                 }
+                // Future validation variants are core/bridge version
+                // skew, not a caller argument this build can name.
+                other => {
+                    return crate::errors::internal(format!(
+                        "unknown chat theme validation error: {other:?}"
+                    ));
+                }
             };
             crate::errors::invalid_arg(field, validation.to_string())
         }
         ChatThemeError::Send(send) => crate::errors::BridgeError::from(send),
         ChatThemeError::Upload(upload) => crate::errors::BridgeError::from(upload),
+        // Future core variants are version skew: surface them as a
+        // diagnosable internal failure instead of inventing an
+        // argument name or panicking on a non-exhaustive match.
+        other => crate::errors::internal(format!("unknown chat theme error: {other:?}")),
     }
 }
 
