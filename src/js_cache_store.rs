@@ -76,7 +76,7 @@ impl CacheStore for JsCacheStoreAdapter {
         let result: anyhow::Result<_> = async {
             let uint8 = Uint8Array::from(value);
             let ttl_js = match ttl {
-                Some(d) => JsValue::from_f64(d.as_secs() as f64),
+                Some(d) => JsValue::from_f64(d.as_secs_f64()),
                 None => JsValue::undefined(),
             };
 
@@ -190,4 +190,39 @@ mod generated_host_callback_tests {
             "cacheStore.get must be a function"
         );
     }
+}
+
+#[test]
+async fn set_passes_fractional_ttl_seconds_to_the_js_callback() {
+    let value = js_sys::eval(
+            r#"(() => { const seen = []; return { seen, get: async () => null, set: (ns, k, v, ttl) => { seen.push(ttl); }, delete: async () => {}, clear: async () => {} }; })()"#,
+        )
+        .unwrap();
+    let adapter = JsCacheStoreAdapter::from_js(&value).unwrap();
+    adapter
+        .set(
+            "namespace",
+            "key",
+            b"value",
+            Some(Duration::from_millis(1500)),
+        )
+        .await
+        .unwrap();
+    adapter
+        .set(
+            "namespace",
+            "key",
+            b"value",
+            Some(Duration::from_millis(500)),
+        )
+        .await
+        .unwrap();
+    adapter
+        .set("namespace", "key", b"value", None)
+        .await
+        .unwrap();
+    let seen: Vec<Option<f64>> =
+        serde_wasm_bindgen::from_value(js_sys::Reflect::get(&value, &"seen".into()).unwrap())
+            .unwrap();
+    assert_eq!(seen, vec![Some(1.5), Some(0.5), None]);
 }
