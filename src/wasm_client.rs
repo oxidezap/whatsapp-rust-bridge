@@ -3520,9 +3520,29 @@ fn js_to_node_strict(
         if !attrs_val.is_object() || js_sys::Array::is_array(&attrs_val) {
             return Err(invalid("attrs must be an object of strings".to_owned()));
         }
-        let keys = js_sys::Object::keys(&js_sys::Object::from(attrs_val.clone()));
+        // Enumerate catchably: `Object::keys` is a foreign call whose
+        // exceptions would panic across the boundary instead of
+        // refusing as invalid input. `Reflect::own_keys` returns its
+        // failures as `Err`; filtering by own-property enumerability
+        // keeps the `Object.keys` contract (own enumerable strings).
+        let keys = js_sys::Reflect::own_keys(&attrs_val)
+            .map_err(|e| invalid(format!("malformed attrs: {e:?}")))?;
         for i in 0..keys.length() {
-            let key = keys.get(i).as_string().unwrap_or_default();
+            let key_js = keys.get(i);
+            let Some(key) = key_js.as_string() else {
+                continue;
+            };
+            let descriptor = js_sys::Reflect::get_own_property_descriptor(&attrs_val, &key_js)
+                .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?;
+            if descriptor.is_undefined() {
+                continue;
+            }
+            let enumerable = js_sys::Reflect::get(&descriptor, &"enumerable".into())
+                .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?
+                .as_bool();
+            if enumerable != Some(true) {
+                continue;
+            }
             let value = js_sys::Reflect::get(&attrs_val, &key.as_str().into())
                 .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?;
             let val_str = value
@@ -3553,10 +3573,31 @@ fn js_to_node_strict(
         let arr = content_val.unchecked_ref::<js_sys::Uint8Array>();
         Some(NodeContent::Bytes(arr.to_vec()))
     } else if js_sys::Array::is_array(&content_val) {
-        let arr = js_sys::Array::from(&content_val);
-        let mut children = Vec::with_capacity(arr.length() as usize);
-        for i in 0..arr.length() {
-            children.push(js_to_node_strict(&arr.get(i))?);
+        // Indexed traversal without `Array::from`: that constructor
+        // copies the array and runs the JS iterator protocol, so a
+        // throwing getter or iterator would panic across the boundary
+        // instead of refusing as invalid input. Reading the length and
+        // each index through `Reflect` keeps every failure catchable.
+        // The cast is sound after the `is_array` check above and wraps
+        // the caller's array without copying it.
+        let arr = content_val.unchecked_ref::<js_sys::Array>();
+        let length_f64 = js_sys::Reflect::get(arr, &"length".into())
+            .map_err(|e| invalid(format!("malformed content: {e:?}")))?
+            .as_f64()
+            .ok_or_else(|| invalid("content length must be a number".to_owned()))?;
+        if !length_f64.is_finite()
+            || length_f64 < 0.0
+            || length_f64.fract() != 0.0
+            || length_f64 > u32::MAX as f64
+        {
+            return Err(invalid("content length is out of range".to_owned()));
+        }
+        let length = length_f64 as u32;
+        let mut children = Vec::with_capacity((length as usize).min(1024));
+        for i in 0..length {
+            let child = js_sys::Reflect::get(arr, &JsValue::from(i))
+                .map_err(|e| invalid(format!("malformed content element {i}: {e:?}")))?;
+            children.push(js_to_node_strict(&child)?);
         }
         Some(NodeContent::Nodes(children))
     } else {

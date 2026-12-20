@@ -191,4 +191,40 @@ describe("binary node codec exports", () => {
     expect(out.nulledTag).toBe("iq");
     expect(out.bytes).toEqual([7, 8]);
   });
+
+  test("rejects throwing getters and traps as invalid arguments", () => {
+    const script = `
+      ${host}
+      const hostileElement = [];
+      Object.defineProperty(hostileElement, "0", {
+        get() { throw new Error("no element"); },
+      });
+      const hostileAttrs = new Proxy({}, {
+        ownKeys() { throw new Error("no keys"); },
+        getOwnPropertyDescriptor() { return { enumerable: true, configurable: true }; },
+      });
+      const hidden = { shown: "yes" };
+      Object.defineProperty(hidden, "secret", { value: "no", enumerable: false });
+      const cases = [
+        { tag: "iq", attrs: {}, content: hostileElement },
+        { tag: "iq", attrs: hostileAttrs, content: "x" },
+      ];
+      for (const node of cases) {
+        try {
+          encodeBinaryNode(node);
+          console.log("no-throw");
+        } catch (error) {
+          console.log(String(error?.kind) + ":" + String(error?.field));
+        }
+      }
+      const decoded = decodeBinaryNode(encodeBinaryNode({ tag: "iq", attrs: hidden, content: "" }));
+      console.log(JSON.stringify(decoded.attrs));
+    `;
+    const result = run(script);
+    expect(result.exitCode).toBe(0);
+    const lines = result.stdout.toString().trim().split("\n");
+    expect(lines[0]).toBe("invalid-argument:node");
+    expect(lines[1]).toBe("invalid-argument:node");
+    expect(JSON.parse(lines[2])).toEqual({ shown: "yes" });
+  });
 });
