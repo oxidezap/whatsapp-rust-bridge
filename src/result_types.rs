@@ -556,8 +556,6 @@ impl From<ChatThemeInput> for whatsapp_rust::features::ChatTheme {
     }
 }
 
-/// Map a core chat-theme failure onto the bridge error surface. Malformed
-/// requests stay caller errors; send and upload failures are internal.
 /// Which theme operation produced a [`ChatThemeError`], so validation
 /// failures name the argument the caller actually passed for that
 /// operation. The standalone custom-image operation names its own
