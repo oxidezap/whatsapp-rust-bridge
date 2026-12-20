@@ -62,6 +62,7 @@ crate-type = ["cdylib", "rlib"]
 default = [
     "client-business",
     "client-chat-actions",
+    "client-chat-theme",
     "client-contacts",
     "client-groups",
     "client-media",
@@ -78,6 +79,7 @@ sticker = ["dep:img-parts", "dep:uuid"]
 # client, and everything else in the graph hangs off those two anyway.
 client-business = []
 client-chat-actions = []
+client-chat-theme = []
 client-contacts = []
 client-groups = []
 client-media = []

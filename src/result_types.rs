@@ -558,14 +558,69 @@ impl From<ChatThemeInput> for whatsapp_rust::features::ChatTheme {
 
 /// Map a core chat-theme failure onto the bridge error surface. Malformed
 /// requests stay caller errors; send and upload failures are internal.
+/// Which theme operation produced a [`ChatThemeError`], so validation
+/// failures name the argument the caller actually passed for that
+/// operation. The standalone custom-image operation names its own
+/// `image`, `colorSchemeId`, and `dimLevel` arguments; nested values
+/// inside `setChatTheme`'s `theme` argument stay attributed to `theme`.
+#[cfg(feature = "client-chat-theme")]
+pub(crate) enum ChatThemeOp {
+    Set,
+    Clear,
+    CustomImage,
+}
+
+/// Map a core chat-theme failure onto the bridge error surface.
+/// Validation failures keep their typed cause and the real field for
+/// the operation; send and upload failures delegate to the existing
+/// `BridgeError` conversions (not-connected, no-recipient-device, the
+/// upload error-chain classification) instead of collapsing to
+/// `internal`. Runtime failures are never reclassified as arguments.
+#[cfg(feature = "client-chat-theme")]
 pub(crate) fn chat_theme_bridge_error(
     error: whatsapp_rust::features::ChatThemeError,
+    op: ChatThemeOp,
 ) -> crate::errors::BridgeError {
     use whatsapp_rust::features::ChatThemeError;
+    use whatsapp_rust::wacore::types::chat_theme::ChatThemeValidationError;
     match error {
-        ChatThemeError::InvalidRequest(message) => crate::errors::invalid_arg("theme", message),
-        ChatThemeError::Validation(error) => crate::errors::invalid_arg("theme", error.to_string()),
-        other => crate::errors::internal(other.to_string()),
+        // `set` and `clear` can only produce InvalidRequest from chat
+        // validation. The custom-image operation pre-validates its
+        // image argument in the bridge before calling the SDK, so its
+        // remaining InvalidRequest is the chat validation too.
+        ChatThemeError::InvalidRequest(message) => crate::errors::invalid_arg("jid", message),
+        ChatThemeError::Validation(validation) => {
+            let field = match validation {
+                ChatThemeValidationError::EmptyTheme => "theme",
+                ChatThemeValidationError::EmptyColorSchemeId => {
+                    if matches!(op, ChatThemeOp::CustomImage) {
+                        "colorSchemeId"
+                    } else {
+                        "theme"
+                    }
+                }
+                ChatThemeValidationError::InvalidDimLevel(_) => {
+                    if matches!(op, ChatThemeOp::CustomImage) {
+                        "dimLevel"
+                    } else {
+                        "theme"
+                    }
+                }
+                ChatThemeValidationError::EmptyStockImageId
+                | ChatThemeValidationError::EmptyAnimatedWallpaperId => "theme",
+                ChatThemeValidationError::EmptyDirectPath
+                | ChatThemeValidationError::InvalidCustomImageFieldLength { .. } => {
+                    if matches!(op, ChatThemeOp::CustomImage) {
+                        "image"
+                    } else {
+                        "theme"
+                    }
+                }
+            };
+            crate::errors::invalid_arg(field, validation.to_string())
+        }
+        ChatThemeError::Send(send) => crate::errors::BridgeError::from(send),
+        ChatThemeError::Upload(upload) => crate::errors::BridgeError::from(upload),
     }
 }
 
@@ -687,5 +742,127 @@ mod gated_directory_result_tests {
         let incomplete_chats = to_js(AssignedChatsIfCompleteResult::Incomplete);
         assert_eq!(state_of(&incomplete_chats), "incomplete");
         assert!(!has(&incomplete_chats, "chats"));
+    }
+}
+
+#[cfg(all(test, feature = "client-chat-theme"))]
+mod chat_theme_error_tests {
+    use super::*;
+    // Alias `#[test]` -> wasm_bindgen_test so these run on wasm32 via
+    // `wasm-pack test --node` (the crate has no native test target).
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    use whatsapp_rust::features::ChatThemeError;
+    use whatsapp_rust::wacore::types::chat_theme::ChatThemeValidationError;
+
+    fn field_of(error: &crate::errors::BridgeError) -> Option<&str> {
+        match error {
+            crate::errors::BridgeError::InvalidArgument { field, .. } => Some(field.as_str()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn send_failures_keep_the_existing_send_conversion() {
+        for op in [
+            ChatThemeOp::Set,
+            ChatThemeOp::Clear,
+            ChatThemeOp::CustomImage,
+        ] {
+            let error = chat_theme_bridge_error(
+                ChatThemeError::Send(whatsapp_rust::SendError::NotLoggedIn),
+                op,
+            );
+            assert!(
+                matches!(error, crate::errors::BridgeError::NotConnected),
+                "not-logged-in must stay not-connected, got {error:?}"
+            );
+        }
+        let error = chat_theme_bridge_error(
+            ChatThemeError::Send(whatsapp_rust::SendError::InvalidRequest("inner".into())),
+            ChatThemeOp::Set,
+        );
+        assert_eq!(field_of(&error), Some("request"));
+        let upload = || {
+            whatsapp_rust::ClientUploadError::SourceIo(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "uplink",
+            ))
+        };
+        let mapped =
+            chat_theme_bridge_error(ChatThemeError::Upload(upload()), ChatThemeOp::CustomImage);
+        assert_eq!(
+            format!("{mapped:?}"),
+            format!("{:?}", crate::errors::BridgeError::from(upload()))
+        );
+    }
+
+    #[test]
+    fn validation_failures_name_the_real_field_per_operation() {
+        let cases: &[(ChatThemeValidationError, ChatThemeOp, &str)] = &[
+            (
+                ChatThemeValidationError::EmptyTheme,
+                ChatThemeOp::Set,
+                "theme",
+            ),
+            (
+                ChatThemeValidationError::EmptyColorSchemeId,
+                ChatThemeOp::Set,
+                "theme",
+            ),
+            (
+                ChatThemeValidationError::EmptyColorSchemeId,
+                ChatThemeOp::CustomImage,
+                "colorSchemeId",
+            ),
+            (
+                ChatThemeValidationError::InvalidDimLevel(2.0),
+                ChatThemeOp::Set,
+                "theme",
+            ),
+            (
+                ChatThemeValidationError::InvalidDimLevel(2.0),
+                ChatThemeOp::CustomImage,
+                "dimLevel",
+            ),
+            (
+                ChatThemeValidationError::EmptyStockImageId,
+                ChatThemeOp::Set,
+                "theme",
+            ),
+            (
+                ChatThemeValidationError::EmptyDirectPath,
+                ChatThemeOp::CustomImage,
+                "image",
+            ),
+        ];
+        for (validation, op, field) in cases {
+            let error = chat_theme_bridge_error(
+                ChatThemeError::Validation(validation.clone()),
+                match op {
+                    ChatThemeOp::Set => ChatThemeOp::Set,
+                    ChatThemeOp::Clear => ChatThemeOp::Clear,
+                    ChatThemeOp::CustomImage => ChatThemeOp::CustomImage,
+                },
+            );
+            assert_eq!(field_of(&error), Some(*field), "{validation:?}");
+        }
+    }
+
+    #[test]
+    fn invalid_requests_name_the_jid_argument() {
+        for op in [
+            ChatThemeOp::Set,
+            ChatThemeOp::Clear,
+            ChatThemeOp::CustomImage,
+        ] {
+            let error = chat_theme_bridge_error(
+                ChatThemeError::InvalidRequest(
+                    "shared chat themes require a DM or group JID".into(),
+                ),
+                op,
+            );
+            assert_eq!(field_of(&error), Some("jid"));
+        }
     }
 }

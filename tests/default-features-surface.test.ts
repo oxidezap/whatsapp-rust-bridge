@@ -30,6 +30,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WITNESSES: Record<string, string> = {
   "client-business": "getBusinessProfile",
   "client-chat-actions": "pinChat",
+  "client-chat-theme": "setChatTheme",
   "client-contacts": "isOnWhatsApp",
   "client-groups": "getGroupMetadata",
   "client-media": "downloadMedia",

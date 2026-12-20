@@ -43,7 +43,7 @@ pub(super) fn catalog() -> Vec<Operation> {
                 };
                 if dim_invalid {
                     return Err(crate::errors::invalid_arg(
-                        "dimLevel",
+                        "theme",
                         "dim level must be a finite number between 0 and 1",
                     ));
                 }
@@ -52,7 +52,12 @@ pub(super) fn catalog() -> Vec<Operation> {
                     .set(target, theme.into())
                     .await
                     .map(|_| ())
-                    .map_err(crate::result_types::chat_theme_bridge_error)
+                    .map_err(|error| {
+                        crate::result_types::chat_theme_bridge_error(
+                            error,
+                            crate::result_types::ChatThemeOp::Set,
+                        )
+                    })
             }),
             output: ReturnAdapter::Direct,
         },
@@ -80,7 +85,12 @@ pub(super) fn catalog() -> Vec<Operation> {
                     .clear(target)
                     .await
                     .map(|_| ())
-                    .map_err(crate::result_types::chat_theme_bridge_error)
+                    .map_err(|error| {
+                        crate::result_types::chat_theme_bridge_error(
+                            error,
+                            crate::result_types::ChatThemeOp::Clear,
+                        )
+                    })
             }),
             output: ReturnAdapter::Direct,
         },
@@ -107,6 +117,21 @@ pub(super) fn catalog() -> Vec<Operation> {
             evaluation: Evaluation::AwaitFallible,
             admission: Admission::Online,
             call: parse_quote!(async {
+                if image.is_empty() {
+                    return Err(crate::errors::invalid_arg(
+                        "image",
+                        "custom wallpaper image must not be empty",
+                    ));
+                }
+                if color_scheme_id
+                    .as_deref()
+                    .is_some_and(|id| id.trim().is_empty())
+                {
+                    return Err(crate::errors::invalid_arg(
+                        "colorSchemeId",
+                        "color_scheme_id must not be empty",
+                    ));
+                }
                 if dim_level
                     .is_some_and(|level| !level.is_finite() || !(0.0..=1.0).contains(&level))
                 {
@@ -125,7 +150,12 @@ pub(super) fn catalog() -> Vec<Operation> {
                     )
                     .await
                     .map(|_| ())
-                    .map_err(crate::result_types::chat_theme_bridge_error)
+                    .map_err(|error| {
+                        crate::result_types::chat_theme_bridge_error(
+                            error,
+                            crate::result_types::ChatThemeOp::CustomImage,
+                        )
+                    })
             }),
             output: ReturnAdapter::Direct,
         },

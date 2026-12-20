@@ -33,7 +33,7 @@ impl WasmWhatsAppClient {
                     };
                     if dim_invalid {
                         return Err(crate::errors::invalid_arg(
-                            "dimLevel",
+                            "theme",
                             "dim level must be a finite number between 0 and 1",
                         ));
                     }
@@ -42,7 +42,12 @@ impl WasmWhatsAppClient {
                         .set(target, theme.into())
                         .await
                         .map(|_| ())
-                        .map_err(crate::result_types::chat_theme_bridge_error)
+                        .map_err(|error| {
+                            crate::result_types::chat_theme_bridge_error(
+                                error,
+                                crate::result_types::ChatThemeOp::Set,
+                            )
+                        })
                 }
                 .await
             })
@@ -73,7 +78,12 @@ impl WasmWhatsAppClient {
                         .clear(target)
                         .await
                         .map(|_| ())
-                        .map_err(crate::result_types::chat_theme_bridge_error)
+                        .map_err(|error| {
+                            crate::result_types::chat_theme_bridge_error(
+                                error,
+                                crate::result_types::ChatThemeOp::Clear,
+                            )
+                        })
                 }
                 .await
             })
@@ -108,6 +118,21 @@ impl WasmWhatsAppClient {
                 let target = parse_jid(jid)?;
                 let client = operation_client.online().await?;
                 async {
+                    if image.is_empty() {
+                        return Err(crate::errors::invalid_arg(
+                            "image",
+                            "custom wallpaper image must not be empty",
+                        ));
+                    }
+                    if color_scheme_id
+                        .as_deref()
+                        .is_some_and(|id| id.trim().is_empty())
+                    {
+                        return Err(crate::errors::invalid_arg(
+                            "colorSchemeId",
+                            "color_scheme_id must not be empty",
+                        ));
+                    }
                     if dim_level
                         .is_some_and(|level| !level.is_finite() || !(0.0..=1.0).contains(&level))
                     {
@@ -126,7 +151,12 @@ impl WasmWhatsAppClient {
                         )
                         .await
                         .map(|_| ())
-                        .map_err(crate::result_types::chat_theme_bridge_error)
+                        .map_err(|error| {
+                            crate::result_types::chat_theme_bridge_error(
+                                error,
+                                crate::result_types::ChatThemeOp::CustomImage,
+                            )
+                        })
                 }
                 .await
             })
