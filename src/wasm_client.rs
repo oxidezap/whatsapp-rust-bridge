@@ -3488,6 +3488,159 @@ fn js_to_node(val: &JsValue) -> Result<wacore_binary::node::Node, crate::errors:
     Ok(Node::new(Cow::Owned(tag), attrs, content))
 }
 
+/// Strict one-pass conversion for the pure codec export. Unlike
+/// [`js_to_node`] (the lenient send-path conversion, unchanged), every
+/// level must match the public node shape exactly: a string tag,
+/// string-valued attributes, and content that is a string, bytes, a
+/// child array, or absent/null. Anything else is the caller's invalid
+/// argument — never a silently coerced or dropped field. Each property
+/// is read once; nothing is validated-then-reread or cloned ahead.
+fn js_to_node_strict(
+    val: &JsValue,
+) -> Result<wacore_binary::node::Node, crate::errors::BridgeError> {
+    use std::borrow::Cow;
+    use wacore_binary::node::{Attrs, Node, NodeContent, NodeValue};
+
+    let invalid = |reason: String| crate::errors::invalid_arg("node", reason);
+    if !val.is_object() || js_sys::Array::is_array(val) {
+        return Err(invalid(
+            "node must be an object with tag, attrs, and content".to_owned(),
+        ));
+    }
+    let tag = js_sys::Reflect::get(val, &"tag".into())
+        .map_err(|e| invalid(format!("missing tag: {e:?}")))?
+        .as_string()
+        .filter(|tag| !tag.is_empty())
+        .ok_or_else(|| invalid("tag must be a non-empty string".to_owned()))?;
+
+    let attrs_val = js_sys::Reflect::get(val, &"attrs".into())
+        .map_err(|e| invalid(format!("malformed attrs: {e:?}")))?;
+    let mut attrs = Attrs::new();
+    if !attrs_val.is_undefined() && !attrs_val.is_null() {
+        if !attrs_val.is_object() || js_sys::Array::is_array(&attrs_val) {
+            return Err(invalid("attrs must be an object of strings".to_owned()));
+        }
+        // Enumerate catchably: `Object::keys` is a foreign call whose
+        // exceptions would panic across the boundary instead of
+        // refusing as invalid input. `Reflect::own_keys` returns its
+        // failures as `Err`; filtering by own-property enumerability
+        // keeps the `Object.keys` contract (own enumerable strings).
+        let keys = js_sys::Reflect::own_keys(&attrs_val)
+            .map_err(|e| invalid(format!("malformed attrs: {e:?}")))?;
+        for i in 0..keys.length() {
+            let key_js = keys.get(i);
+            let Some(key) = key_js.as_string() else {
+                continue;
+            };
+            // `attrs_val` passed the object check above, so this cast
+            // is the same unchecked wrapper the byte branch uses; the
+            // descriptor API takes `&Object<_>` rather than `&JsValue`.
+            let attrs_obj = attrs_val.unchecked_ref::<js_sys::Object>();
+            let descriptor = js_sys::Reflect::get_own_property_descriptor(attrs_obj, &key_js)
+                .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?;
+            if descriptor.is_undefined() {
+                continue;
+            }
+            let enumerable = js_sys::Reflect::get(&descriptor, &"enumerable".into())
+                .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?
+                .as_bool();
+            if enumerable != Some(true) {
+                continue;
+            }
+            let value = js_sys::Reflect::get(&attrs_val, &key.as_str().into())
+                .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?;
+            let val_str = value
+                .as_string()
+                .ok_or_else(|| invalid(format!("attr {key} must be a string")))?;
+            if val_str.contains('@')
+                && let Ok(jid) = val_str.parse::<wacore_binary::jid::Jid>()
+            {
+                attrs.push(Cow::Owned(key), NodeValue::Jid(jid));
+                continue;
+            }
+            attrs.push(Cow::Owned(key), NodeValue::String(val_str.into()));
+        }
+    }
+
+    let content_val = js_sys::Reflect::get(val, &"content".into())
+        .map_err(|e| invalid(format!("malformed content: {e:?}")))?;
+    let content = if content_val.is_undefined() || content_val.is_null() {
+        None
+    } else if content_val.is_string() {
+        Some(NodeContent::String(
+            content_val.as_string().unwrap_or_default().into(),
+        ))
+    } else if content_val.is_instance_of::<js_sys::Uint8Array>() {
+        // `unchecked_ref` wraps the caller's typed array without the
+        // copying constructor `Uint8Array::from` performs; `to_vec` is
+        // then the single owned copy the Rust node requires.
+        let arr = content_val.unchecked_ref::<js_sys::Uint8Array>();
+        Some(NodeContent::Bytes(arr.to_vec()))
+    } else if js_sys::Array::is_array(&content_val) {
+        // Indexed traversal without `Array::from`: that constructor
+        // copies the array and runs the JS iterator protocol, so a
+        // throwing getter or iterator would panic across the boundary
+        // instead of refusing as invalid input. Reading the length and
+        // each index through `Reflect` keeps every failure catchable.
+        // The cast is sound after the `is_array` check above and wraps
+        // the caller's array without copying it.
+        let arr = content_val.unchecked_ref::<js_sys::Array>();
+        let length_f64 = js_sys::Reflect::get(arr, &"length".into())
+            .map_err(|e| invalid(format!("malformed content: {e:?}")))?
+            .as_f64()
+            .ok_or_else(|| invalid("content length must be a number".to_owned()))?;
+        if !length_f64.is_finite()
+            || length_f64 < 0.0
+            || length_f64.fract() != 0.0
+            || length_f64 > u32::MAX as f64
+        {
+            return Err(invalid("content length is out of range".to_owned()));
+        }
+        let length = length_f64 as u32;
+        let mut children = Vec::with_capacity((length as usize).min(1024));
+        for i in 0..length {
+            let child = js_sys::Reflect::get(arr, &JsValue::from(i))
+                .map_err(|e| invalid(format!("malformed content element {i}: {e:?}")))?;
+            children.push(js_to_node_strict(&child)?);
+        }
+        Some(NodeContent::Nodes(children))
+    } else {
+        return Err(invalid(
+            "content must be a string, bytes, an array of child nodes, or absent".to_owned(),
+        ));
+    };
+
+    Ok(Node::new(Cow::Owned(tag), attrs, content))
+}
+
+/// Encode a `{ tag, attrs, content }` binary node into its packed frame
+/// bytes, format byte included, using the core binary codec. Purely
+/// serial: no client, connection, or key state is involved.
+#[wasm_bindgen(js_name = encodeBinaryNode)]
+pub fn encode_binary_node(node: JsValue) -> Result<Vec<u8>, crate::errors::BridgeError> {
+    // The strict converter owns shape validation at this boundary:
+    // every malformed level — including properties whose getters
+    // throw — refuses as the caller's invalid argument on `node`,
+    // never as an internal fault and never as silently dropped data.
+    let node = js_to_node_strict(&node)?;
+    wacore_binary::marshal::marshal(&node)
+        .map_err(|error| crate::errors::invalid_arg("node", error.to_string()))
+}
+
+/// Decode packed binary node frame bytes, compressed or plain, back into
+/// a `{ tag, attrs, content }` node. Purely serial, the mirror of
+/// [`encode_binary_node`].
+#[wasm_bindgen(js_name = decodeBinaryNode)]
+pub fn decode_binary_node(bytes: &[u8]) -> Result<JsValue, crate::errors::BridgeError> {
+    let unpacked = wacore_binary::util::unpack(bytes)
+        .map_err(|error| crate::errors::invalid_arg("bytes", error.to_string()))?;
+    let decoded = wacore_binary::marshal::unmarshal_ref(&unpacked)
+        .map_err(|error| crate::errors::invalid_arg("bytes", error.to_string()))?;
+    node_ref_to_js(&decoded).map_err(|error| {
+        crate::errors::internal(format!("decoded node did not cross back: {error:?}"))
+    })
+}
+
 #[cfg(test)]
 mod node_roundtrip_tests {
     use super::*;
