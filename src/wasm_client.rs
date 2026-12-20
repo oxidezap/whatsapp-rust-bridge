@@ -3532,7 +3532,11 @@ fn js_to_node_strict(
             let Some(key) = key_js.as_string() else {
                 continue;
             };
-            let descriptor = js_sys::Reflect::get_own_property_descriptor(&attrs_val, &key_js)
+            // `attrs_val` passed the object check above, so this cast
+            // is the same unchecked wrapper the byte branch uses; the
+            // descriptor API takes `&Object<_>` rather than `&JsValue`.
+            let attrs_obj = attrs_val.unchecked_ref::<js_sys::Object>();
+            let descriptor = js_sys::Reflect::get_own_property_descriptor(attrs_obj, &key_js)
                 .map_err(|e| invalid(format!("malformed attr {key}: {e:?}")))?;
             if descriptor.is_undefined() {
                 continue;
