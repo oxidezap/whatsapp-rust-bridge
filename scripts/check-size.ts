@@ -37,7 +37,10 @@ import { packedContents } from "./pack";
 // The scheduled prepare/publish split measures 10,268,624 bytes unpacked
 // in CI run 50501053811. The budget keeps the same 65,536 bytes of
 // headroom above that measurement.
-const MAX_UNPACKED_BYTES = 10_334_160;
+// Chat themes measure 10,357,447 bytes unpacked in CI run 50588531400.
+// The budget keeps the same 65,536 bytes of headroom above that
+// measurement.
+const MAX_UNPACKED_BYTES = 10_422_983;
 
 const { files, unpackedSize: total } = packedContents();
 

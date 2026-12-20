@@ -792,12 +792,7 @@ mod chat_theme_error_tests {
             ChatThemeOp::Set,
         );
         assert_eq!(field_of(&error), Some("request"));
-        let upload = || {
-            whatsapp_rust::ClientUploadError::SourceIo(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                "uplink",
-            ))
-        };
+        let upload = || whatsapp_rust::ClientUploadError::SourceIo(std::io::Error::other("uplink"));
         let mapped =
             chat_theme_bridge_error(ChatThemeError::Upload(upload()), ChatThemeOp::CustomImage);
         assert_eq!(
