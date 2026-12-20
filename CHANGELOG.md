@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.29.0](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.28.3...v0.29.0) (2026-12-20)
+
+
+### Features
+
+* **business:** expose completeness-gated assignment reads ([#220](https://github.com/oxidezap/whatsapp-rust-bridge/issues/220)) ([9afc3de](https://github.com/oxidezap/whatsapp-rust-bridge/commit/9afc3de84207e1e507f7ffa92ac8e4fc468a7c23))
+* **chat-theme:** expose shared theme operations ([#221](https://github.com/oxidezap/whatsapp-rust-bridge/issues/221)) ([3eb0f48](https://github.com/oxidezap/whatsapp-rust-bridge/commit/3eb0f48f4ccf0f73e62bafd28489386f6dfa7b77))
+* **codec:** expose binary node encode and decode ([#222](https://github.com/oxidezap/whatsapp-rust-bridge/issues/222)) ([b62dc04](https://github.com/oxidezap/whatsapp-rust-bridge/commit/b62dc04211faad88f41688a41c1a5eb642c75d8e))
+* expose business chat assignment writes ([#219](https://github.com/oxidezap/whatsapp-rust-bridge/issues/219)) ([8798229](https://github.com/oxidezap/whatsapp-rust-bridge/commit/8798229c89c12dacb49e9077705cbe1e20e0f471))
+* expose business directory reads ([#218](https://github.com/oxidezap/whatsapp-rust-bridge/issues/218)) ([e83e624](https://github.com/oxidezap/whatsapp-rust-bridge/commit/e83e6249cd864e7f698f59a8c064f2c94e26b9d3))
+* expose scheduled message send and unschedule ([#215](https://github.com/oxidezap/whatsapp-rust-bridge/issues/215)) ([fc54571](https://github.com/oxidezap/whatsapp-rust-bridge/commit/fc545715f7c733706d194d49c2d0538263a58c46))
+* expose sticker pack media types and reusable upload keys ([#217](https://github.com/oxidezap/whatsapp-rust-bridge/issues/217)) ([bfd0372](https://github.com/oxidezap/whatsapp-rust-bridge/commit/bfd0372b8eff7c144caebc887da7213037352747))
+
+
+### Bug Fixes
+
+* **cache:** preserve fractional-second TTLs instead of truncating ([#223](https://github.com/oxidezap/whatsapp-rust-bridge/issues/223)) ([5f314b0](https://github.com/oxidezap/whatsapp-rust-bridge/commit/5f314b06eb2cc4ba7cc67e0d813ba66345568a38))
+
 ## [0.28.3](https://github.com/oxidezap/whatsapp-rust-bridge/compare/v0.28.2...v0.28.3) (2026-12-19)
 
 
