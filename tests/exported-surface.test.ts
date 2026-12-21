@@ -184,15 +184,18 @@ describe("the exported surface", () => {
         () => null,
         (error) => error,
       );
-      expect((secondError as { kind?: string } | null)?.kind).toBe("invalid-argument");
+      expect((secondError as { kind?: string; field?: string } | null)?.kind).toBe("invalid-argument");
+      expect((secondError as { field?: string } | null)?.field).toBe("nativeStoreOwner");
 
       // The owner is not a callbacks store: the original factory slot
-      // rejects it through the same validation as any malformed store.
+      // rejects it through the same validation as any malformed store,
+      // still naming its own `store` argument.
       const slotError = await createWhatsAppClient(transport, createHttp(), null, owner as never).then(
         () => null,
         (error) => error,
       );
-      expect((slotError as { kind?: string } | null)?.kind).toBe("invalid-argument");
+      expect((slotError as { kind?: string; field?: string } | null)?.kind).toBe("invalid-argument");
+      expect((slotError as { field?: string } | null)?.field).toBe("store");
     } finally {
       first.free();
     }

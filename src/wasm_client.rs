@@ -2638,7 +2638,16 @@ mod native_store_owner_tests {
         let owner = NativeStoreOwner::new();
         let (backend, guard) = owner.claim().unwrap();
         assert!(Arc::ptr_eq(&backend, &owner.inner.backend));
-        assert!(owner.claim().is_err());
+        // The blocked claim names the sibling factory's own parameter,
+        // never the original factory's `store` argument.
+        match owner.claim() {
+            Err(crate::errors::BridgeError::InvalidArgument { field, reason }) => {
+                assert_eq!(field, "nativeStoreOwner");
+                assert!(reason.contains("already backs a live client"), "{reason}");
+            }
+            Err(_) => panic!("expected invalid-argument claim rejection"),
+            Ok(_) => panic!("expected claim to be rejected while held"),
+        }
         // Dropping the guard without a client (a construction that
         // failed after claiming) releases the claim for the next try.
         drop(guard);
@@ -3371,7 +3380,7 @@ impl NativeStoreOwner {
                 std::sync::atomic::Ordering::Acquire,
             )
             .map_err(|_| crate::errors::BridgeError::InvalidArgument {
-                field: "store".into(),
+                field: "nativeStoreOwner".into(),
                 reason: "native store owner already backs a live client".into(),
             })?;
         Ok((
