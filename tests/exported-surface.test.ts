@@ -207,6 +207,39 @@ describe("the exported surface", () => {
     owner.free();
   }, 30000);
 
+  test("a pending disconnect retains the native owner claim after wrapper free", async () => {
+    const owner = new NativeStoreOwner();
+    let releaseDisconnect!: () => void;
+    const gate = new Promise<void>(resolve => {
+      releaseDisconnect = resolve;
+    });
+    const transport = {
+      connect() {},
+      send() {},
+      async disconnect() {
+        await gate;
+      },
+    };
+    const client = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
+    const disconnecting = client.disconnect();
+    // Freeing the wrapper must not release the claim while the admitted
+    // teardown future still holds the core client.
+    client.free();
+    const blocked = await createWhatsAppClientWithNativeStore(owner, transport, createHttp()).then(
+      () => null,
+      error => error,
+    );
+    expect((blocked as { kind?: string } | null)?.kind).toBe("invalid-argument");
+    expect((blocked as { field?: string } | null)?.field).toBe("nativeStoreOwner");
+
+    releaseDisconnect();
+    expect(await settles(disconnecting, 15000)).toBe(true);
+
+    const next = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
+    next.free();
+    owner.free();
+  }, 30000);
+
   test("assertSessions settles once the core's offline-sync gate expires", async () => {
     // `Client::ensure_e2e_sessions` waits for offline delivery to end before it
     // touches the socket, and disconnected that wait runs to its full

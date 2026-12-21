@@ -15,7 +15,9 @@ impl WasmWhatsAppClient {
         let connection_handle = self.connection_handle.clone();
         let connection_established = self.connection_established.clone();
         let sync_worker_handle = self.sync_worker_handle.clone();
+        let native_store_owner = self.native_store_owner.clone();
         async move {
+            let _native_store_owner_hold = &native_store_owner;
             match admission {
                 TeardownAdmission::Owner => {
                     teardown_kind.store(TEARDOWN_DISCONNECT, std::sync::atomic::Ordering::Release);
@@ -57,7 +59,9 @@ impl WasmWhatsAppClient {
         let run_handle = self.run_handle.clone();
         let connection_handle = self.connection_handle.clone();
         let connection_established = self.connection_established.clone();
+        let native_store_owner = self.native_store_owner.clone();
         async move {
+            let _native_store_owner_hold = &native_store_owner;
             match admission {
                 TeardownAdmission::Owner => {}
                 TeardownAdmission::Waiting(waiter) => {

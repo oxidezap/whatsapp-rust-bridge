@@ -151,6 +151,9 @@ impl WasmWhatsAppClient {
         let connection_established = self.connection_established.clone();
         let reader_handle_slot = connection_handle.clone();
         let reader_established = connection_established.clone();
+        // The reader task retains the CoreClient past a wrapper free();
+        // it holds a claim-guard clone for exactly that span.
+        let native_store_owner = self.native_store_owner.clone();
         let (handshake_tx, handshake_rx) = async_channel::bounded(1);
 
         // Clone every value used after the first await. This keeps `free()`
@@ -169,6 +172,7 @@ impl WasmWhatsAppClient {
                     detach_teardown_task(&reader_handle_slot);
                 }
             }
+            drop(native_store_owner);
         }));
         // Publish the abort handle before waiting for the handshake. A host
         // can free a client while transport.connect() is still pending.

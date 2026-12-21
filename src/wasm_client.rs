@@ -2656,6 +2656,19 @@ mod native_store_owner_tests {
     }
 
     #[test]
+    fn cloned_guard_keeps_claim_after_wrapper_guard_drops() {
+        let owner = NativeStoreOwner::new();
+        let (_backend, guard) = owner.claim().unwrap();
+        // An admitted teardown future holds this clone after the
+        // wrapper's own guard is gone.
+        let future_guard = guard.clone();
+        drop(guard);
+        assert!(owner.claim().is_err());
+        drop(future_guard);
+        assert!(owner.claim().is_ok());
+    }
+
+    #[test]
     fn owners_are_isolated() {
         let a = NativeStoreOwner::new();
         let b = NativeStoreOwner::new();
@@ -3325,21 +3338,37 @@ pub struct NativeStoreOwner {
 /// handle, so the holding client's drop can release it exactly once.
 pub(crate) struct NativeStoreOwnerInner {
     backend: Arc<dyn wacore::store::traits::Backend>,
-    claimed: std::sync::atomic::AtomicBool,
+    /// Live claim holders: the owning client plus any admitted
+    /// teardown/connect future that cloned the guard. The owner is
+    /// claimable only at zero; every guard drop decrements exactly once.
+    holders: std::sync::atomic::AtomicUsize,
 }
 
 impl NativeStoreOwnerInner {
     fn release(&self) {
-        self.claimed
-            .store(false, std::sync::atomic::Ordering::Release);
+        self.holders
+            .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }
 
 /// RAII claim on an owner. A construction that fails after claiming
 /// drops the guard on the way out and releases the claim; the client
-/// holds the same guard, so its drop releases exactly once.
+/// holds the same guard, so its drop releases exactly once. Futures
+/// admitted by the client (teardown, connect) clone the guard, so the
+/// claim survives the wrapper's drop until that work itself drops.
 pub(crate) struct NativeStoreOwnerClaim {
     inner: Arc<NativeStoreOwnerInner>,
+}
+
+impl Clone for NativeStoreOwnerClaim {
+    fn clone(&self) -> Self {
+        self.inner
+            .holders
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
 }
 
 impl Drop for NativeStoreOwnerClaim {
@@ -3355,7 +3384,7 @@ impl NativeStoreOwner {
         Self {
             inner: Arc::new(NativeStoreOwnerInner {
                 backend: crate::js_backend::new_in_memory_backend(),
-                claimed: std::sync::atomic::AtomicBool::new(false),
+                holders: std::sync::atomic::AtomicUsize::new(0),
             }),
         }
     }
@@ -3372,10 +3401,10 @@ impl NativeStoreOwner {
         crate::errors::BridgeError,
     > {
         self.inner
-            .claimed
+            .holders
             .compare_exchange(
-                false,
-                true,
+                0,
+                1,
                 std::sync::atomic::Ordering::AcqRel,
                 std::sync::atomic::Ordering::Acquire,
             )
