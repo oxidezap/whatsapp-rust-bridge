@@ -159,7 +159,7 @@ impl Teardown {
                 // Close it after terminal shutdown so retained JS handles cannot keep run() alive.
                 transport_callback_state.close_event_streams();
                 #(#tasks)*
-                if let Some(reader_done)=connection_reader_done.borrow_mut().take(){let _=reader_done.recv().await;}
+                let reader_done=connection_reader_done.borrow_mut().take();if let Some(reader_done)=reader_done{let _=reader_done.recv().await;}
                 teardown_gate.complete();
                 Ok(JsValue::UNDEFINED)
             }

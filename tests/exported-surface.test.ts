@@ -225,7 +225,14 @@ describe("the exported surface", () => {
       },
     };
     const client = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
-    await client.connect();
+    // Never awaited to completion: the fake transport accepts the
+    // connection but no server hello ever follows, so this connect()
+    // settles only when the disconnect below cancels the handshake.
+    // Its outcome is recorded here and asserted after the gate opens.
+    const connectOutcome = client.connect().then(
+      () => "<resolved>",
+      (error: { kind?: string }) => `rejected:${error.kind ?? "unknown"}`,
+    );
     const disconnecting = client.disconnect();
     // Drive microtasks until the admitted teardown has actually entered
     // the gated host disconnect callback: the claim must still be held
@@ -246,10 +253,14 @@ describe("the exported surface", () => {
     expect((blocked as { field?: string } | null)?.field).toBe("nativeStoreOwner");
 
     // The supported barrier is awaiting the admitted disconnect itself:
-    // once it settles, reader and teardown guards are gone and the same
-    // owner backs the next generation deterministically.
+    // it joins the reader and persistence teardown before settling, so
+    // once it settles the same owner backs the next generation
+    // deterministically. This proves the disconnect barrier; the logout
+    // path shares the same guard captures but is not driven here.
     releaseDisconnect();
     expect(await settles(disconnecting, 15000)).toBe(true);
+    const outcome = await connectOutcome;
+    expect(outcome.startsWith("rejected")).toBe(true);
 
     const next = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
     next.free();

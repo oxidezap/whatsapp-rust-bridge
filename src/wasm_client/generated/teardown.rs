@@ -36,7 +36,8 @@ impl WasmWhatsAppClient {
                 abort_teardown_task(&connection_handle);
             }
             abort_teardown_task(&sync_worker_handle);
-            if let Some(reader_done) = connection_reader_done.borrow_mut().take() {
+            let reader_done = connection_reader_done.borrow_mut().take();
+            if let Some(reader_done) = reader_done {
                 let _ = reader_done.recv().await;
             }
             teardown_gate.complete();
@@ -107,7 +108,8 @@ impl WasmWhatsAppClient {
             } else {
                 abort_teardown_task(&connection_handle);
             }
-            if let Some(reader_done) = connection_reader_done.borrow_mut().take() {
+            let reader_done = connection_reader_done.borrow_mut().take();
+            if let Some(reader_done) = reader_done {
                 let _ = reader_done.recv().await;
             }
             teardown_gate.complete();

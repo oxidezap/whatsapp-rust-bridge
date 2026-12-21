@@ -3422,6 +3422,12 @@ impl NativeStoreOwner {
     }
 }
 
+impl Default for NativeStoreOwner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl NativeStoreOwner {
     fn claim(
         &self,
