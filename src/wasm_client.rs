@@ -573,12 +573,13 @@ export interface ClientPolicies {
  *   verification; only an explicit `true` opts in. Anything else rejects the
  *   construction as invalid-argument.
  * @param policies Optional ninth argument. See ClientPolicies; existing calls may omit it.
+ * @param store May also be a `NativeStoreOwner` instead of callbacks: clients created with the same owner share one in-WASM native backend across generations. Exactly one live client may hold an owner at a time.
  */
 export function createWhatsAppClient(
   transport_config: JsTransportCallbacks,
   http_config: JsHttpClientConfig,
   on_event?: WhatsAppEventHandler | null,
-  store?: JsStoreCallbacks | null,
+  store?: JsStoreCallbacks | NativeStoreOwner | null,
   cache_config?: CacheConfig | null,
   version?: readonly [number, number, number] | null,
   wanted_pre_key_count?: number | null,
@@ -2416,13 +2417,29 @@ pub async fn create_whatsapp_client(
         Arc<dyn wacore::runtime::Runtime>,
         Option<Arc<wacore::stats::AllocMeter>>,
     ) = (base_runtime, None);
-    let backend: Arc<dyn wacore::store::traits::Backend> = match store {
-        Some(ref store_val) if !store_val.is_null() && !store_val.is_undefined() => {
-            js_backend::new_js_backend(js_backend::JsBackendHandles::from_js(store_val)?)
-        }
-        _ => {
+    // The existing `store` slot carries three mutually exclusive modes:
+    // a NativeStoreOwner instance (socket-owned native backend shared
+    // across generations inside WASM), a JsStoreCallbacks object (host
+    // store, unchanged), or absent/null (fresh ephemeral backend per
+    // client, unchanged). An owner backs at most one live client:
+    // claiming an already-claimed owner is a construction error.
+    let (backend, native_store_owner): (
+        Arc<dyn wacore::store::traits::Backend>,
+        Option<NativeStoreOwnerClaim>,
+    ) = match store.as_ref().filter(|v| !v.is_null() && !v.is_undefined()) {
+        Some(store_val) => match store_val.clone().dyn_into::<NativeStoreOwner>() {
+            Ok(owner) => {
+                let (backend, guard) = owner.claim()?;
+                (backend, Some(guard))
+            }
+            Err(val) => (
+                js_backend::new_js_backend(js_backend::JsBackendHandles::from_js(&val)?),
+                None,
+            ),
+        },
+        None => {
             info!("Using in-memory storage (no persistence)");
-            js_backend::new_in_memory_backend()
+            (js_backend::new_in_memory_backend(), None)
         }
     };
     let transport_factory = JsTransportFactory::from_js(transport_config)?;
@@ -2514,7 +2531,48 @@ pub async fn create_whatsapp_client(
         teardown_gate: Arc::new(TeardownGate::new()),
         teardown_kind: Arc::new(std::sync::atomic::AtomicU8::new(0)),
         alloc_meter,
+        native_store_owner,
     })
+}
+
+#[cfg(test)]
+mod native_store_owner_tests {
+    use super::*;
+
+    #[test]
+    fn claim_blocks_second_live_claim_and_release_allows_next_generation() {
+        let owner = NativeStoreOwner::new();
+        let (backend, guard) = owner.claim().unwrap();
+        assert!(Arc::ptr_eq(&backend, &owner.inner.backend));
+        assert!(owner.claim().is_err());
+        // Dropping the guard without a client (a construction that
+        // failed after claiming) releases the claim for the next try.
+        drop(guard);
+        let (backend2, _guard2) = owner.claim().unwrap();
+        assert!(Arc::ptr_eq(&backend2, &owner.inner.backend));
+    }
+
+    #[test]
+    fn owners_are_isolated() {
+        let a = NativeStoreOwner::new();
+        let b = NativeStoreOwner::new();
+        let (backend_a, _guard_a) = a.claim().unwrap();
+        let (backend_b, _guard_b) = b.claim().unwrap();
+        assert!(!Arc::ptr_eq(&backend_a, &backend_b));
+    }
+
+    #[test]
+    fn terminal_drop_releases_the_backend() {
+        let weak;
+        {
+            let owner = NativeStoreOwner::new();
+            let (_backend, guard) = owner.claim().unwrap();
+            weak = Arc::downgrade(&owner.inner);
+            drop(guard);
+            drop(owner);
+        }
+        assert!(weak.upgrade().is_none());
+    }
 }
 
 #[cfg(test)]
@@ -3146,6 +3204,88 @@ impl TeardownGate {
     }
 }
 
+/// Socket-owned native backend. One owner per socket: every client
+/// generation created with it clones the same in-WASM backend, so the
+/// paired session survives transport-client free()/recreate cycles.
+/// The handle exposes no state accessor; dropping it (JS `free()` at
+/// socket end) drops the backend once the last client Arc is gone.
+/// Ownership contract: at most one live client may hold an owner at a
+/// time — claiming an already-claimed owner is a construction error,
+/// and the holding client's drop releases the claim. There is no
+/// token, registry, or cross-socket sharing mechanism.
+#[wasm_bindgen]
+pub struct NativeStoreOwner {
+    inner: Arc<NativeStoreOwnerInner>,
+}
+
+/// Shared inner state. The claim flag lives here, not on the JS-facing
+/// handle, so the holding client's drop can release it exactly once.
+pub(crate) struct NativeStoreOwnerInner {
+    backend: Arc<dyn wacore::store::traits::Backend>,
+    claimed: std::sync::atomic::AtomicBool,
+}
+
+impl NativeStoreOwnerInner {
+    fn release(&self) {
+        self.claimed.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// RAII claim on an owner. A construction that fails after claiming
+/// drops the guard on the way out and releases the claim; the client
+/// holds the same guard, so its drop releases exactly once.
+pub(crate) struct NativeStoreOwnerClaim {
+    inner: Arc<NativeStoreOwnerInner>,
+}
+
+impl Drop for NativeStoreOwnerClaim {
+    fn drop(&mut self) {
+        self.inner.release();
+    }
+}
+
+#[wasm_bindgen]
+impl NativeStoreOwner {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(NativeStoreOwnerInner {
+                backend: crate::js_backend::new_in_memory_backend(),
+                claimed: std::sync::atomic::AtomicBool::new(false),
+            }),
+        }
+    }
+
+}
+
+impl NativeStoreOwner {
+    fn claim(
+        &self,
+    ) -> Result<
+        (Arc<dyn wacore::store::traits::Backend>, NativeStoreOwnerClaim),
+        crate::errors::BridgeError,
+    > {
+        self.inner
+            .claimed
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .map_err(|_| crate::errors::BridgeError::InvalidArgument {
+                field: "store".into(),
+                reason: "native store owner already backs a live client".into(),
+            })?;
+        Ok((
+            self.inner.backend.clone(),
+            NativeStoreOwnerClaim {
+                inner: self.inner.clone(),
+            },
+        ))
+    }
+}
+
 /// Opaque handle to the WhatsApp client.
 /// `free()` consumes the handle and cancels pending operations as `not-connected`.
 /// Await `disconnect()` or `logout()` first when persistence must finish.
@@ -3186,6 +3326,10 @@ pub struct WasmWhatsAppClient {
     raw_node_lease: Mutex<Option<whatsapp_rust::RawNodeLease>>,
     /// Core task allocation attribution; present only in diagnostics builds.
     alloc_meter: Option<Arc<wacore::stats::AllocMeter>>,
+    /// Claimed native-store owner, when this client was created through
+    /// one. The guard releases the claim when this field drops, after
+    /// which the same owner may back the next generation.
+    native_store_owner: Option<NativeStoreOwnerClaim>,
 }
 
 // The exported surface is split across per-domain child modules, each with
@@ -3218,6 +3362,9 @@ impl Drop for WasmWhatsAppClient {
     /// `disconnect()` or `logout()` before `free()` when they need the
     /// persistence and transport barrier.
     fn drop(&mut self) {
+        // The native-store claim guard field drops with this struct and
+        // releases the claim exactly once; the next generation may claim
+        // the same owner as soon as this handle is gone.
         self.client.cancel_operations();
         // A logout admitted before free owns the core connection until its
         // deregistration IQ and disconnect finish. Its future keeps the task
