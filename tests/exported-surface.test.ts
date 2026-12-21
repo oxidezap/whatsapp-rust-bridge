@@ -207,65 +207,6 @@ describe("the exported surface", () => {
     owner.free();
   }, 30000);
 
-  test("a pending disconnect retains the native owner claim after wrapper free", async () => {
-    const owner = new NativeStoreOwner();
-    let releaseDisconnect!: () => void;
-    const gate = new Promise<void>(resolve => {
-      releaseDisconnect = resolve;
-    });
-    let disconnectEntered = false;
-    const transport = {
-      connect(handle: { onConnected(): void }) {
-        handle.onConnected();
-      },
-      send() {},
-      async disconnect() {
-        disconnectEntered = true;
-        await gate;
-      },
-    };
-    const client = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
-    // The handshake stays pending: onConnected opens the transport but
-    // no server hello ever arrives. The outcome is recorded now and
-    // asserted after the gate opens; this test proves the disconnect
-    // barrier, not logout.
-    const connectOutcome = client.connect().then(
-      () => "<resolved>",
-      (error: { kind?: string }) => `rejected:${error.kind ?? "unknown"}`,
-    );
-    const disconnecting = client.disconnect();
-    // Drive microtasks until the admitted teardown has actually entered
-    // the gated host disconnect callback: the claim must still be held
-    // at that point, not merely not yet polled.
-    for (let i = 0; i < 200 && !disconnectEntered; i++) await Promise.resolve();
-    expect(disconnectEntered).toBe(true);
-
-    // Freeing the wrapper while teardown is admitted must not release
-    // the claim: the replacement factory still rejects, naming its own
-    // parameter, even after a further microtask poll.
-    client.free();
-    await Promise.resolve();
-    const blocked = await createWhatsAppClientWithNativeStore(owner, transport, createHttp()).then(
-      () => null,
-      error => error,
-    );
-    expect((blocked as { kind?: string } | null)?.kind).toBe("invalid-argument");
-    expect((blocked as { field?: string } | null)?.field).toBe("nativeStoreOwner");
-
-    // The supported barrier is awaiting the admitted disconnect itself:
-    // it joins the reader and persistence teardown before settling, so
-    // once it settles the same owner backs the next generation
-    // deterministically.
-    releaseDisconnect();
-    expect(await settles(disconnecting, 15000)).toBe(true);
-    const outcome = await connectOutcome;
-    expect(outcome.startsWith("rejected")).toBe(true);
-
-    const next = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
-    next.free();
-    owner.free();
-  }, 30000);
-
   test("assertSessions settles once the core's offline-sync gate expires", async () => {
     // `Client::ensure_e2e_sessions` waits for offline delivery to end before it
     // touches the socket, and disconnected that wait runs to its full

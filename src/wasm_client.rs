@@ -2686,6 +2686,74 @@ mod native_store_owner_tests {
     }
 
     #[test]
+    async fn admitted_disconnect_future_retains_claim_until_it_settles() {
+        // The flush gate lives in the JS store callbacks the barrier
+        // fixture already proves run during disconnect on an idle
+        // client, so entry is a deterministic checkpoint, not a timer.
+        let store = js_sys::eval(
+            "(() => { globalThis.__flushEntered = false; globalThis.__releaseFlush = null; const gate = new Promise(r => { globalThis.__releaseFlush = r; }); return { get: async () => null, set: async () => {}, delete: async () => {}, commitPatch: async () => {}, commitSnapshot: async () => {}, touchTcTokenSenderTimestamp: async () => {}, storeReceivedTcToken: async () => {}, flush: async () => { globalThis.__flushEntered = true; await gate; } }; })()",
+        )
+        .unwrap();
+        let transport = js_sys::eval("({connect(){},send(){},disconnect(){}})").unwrap();
+        let http =
+            js_sys::eval("({execute:async()=>{throw new Error('unexpected HTTP')}})").unwrap();
+        let mut client = create_whatsapp_client(
+            transport,
+            http,
+            None,
+            Some(store),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let owner = NativeStoreOwner::new();
+        let (_backend, guard) = owner.claim().unwrap();
+        client.native_store_owner = Some(guard);
+
+        let disconnecting = client.disconnect();
+        let mut entered = false;
+        for _ in 0..200 {
+            let flag = js_sys::Reflect::get(&js_sys::global(), &"__flushEntered".into()).unwrap();
+            if flag.as_bool() == Some(true) {
+                entered = true;
+                break;
+            }
+            let _ =
+                wasm_bindgen_futures::JsFuture::from(js_sys::Promise::resolve(&JsValue::UNDEFINED))
+                    .await;
+        }
+        assert!(entered, "disconnect teardown never reached the gated flush");
+
+        // The wrapper is gone, but the admitted future cloned the guard:
+        // a second claim must still be rejected, naming this factory's
+        // own parameter. Removing that capture makes this succeed and
+        // fails the test.
+        drop(client);
+        match owner.claim() {
+            Err(crate::errors::BridgeError::InvalidArgument { field, .. }) => {
+                assert_eq!(field, "nativeStoreOwner");
+            }
+            Err(_) => panic!("expected invalid-argument claim rejection"),
+            Ok(_) => panic!("expected claim to be retained by the pending teardown"),
+        }
+
+        let release: js_sys::Function =
+            js_sys::Reflect::get(&js_sys::global(), &"__releaseFlush".into())
+                .unwrap()
+                .dyn_into()
+                .unwrap();
+        release.call0(&js_sys::global()).unwrap();
+        wasm_bindgen_futures::JsFuture::from(disconnecting)
+            .await
+            .expect("admitted disconnect should settle after the flush gate opens");
+        assert!(owner.claim().is_ok());
+    }
+
+    #[test]
     fn owners_are_isolated() {
         let a = NativeStoreOwner::new();
         let b = NativeStoreOwner::new();
