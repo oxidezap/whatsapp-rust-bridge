@@ -2475,10 +2475,11 @@ fn parse_client_policies(
 ) -> Result<ParsedClientPolicies, crate::errors::BridgeError> {
     Ok(ParsedClientPolicies {
         noise_cert_policy: parse_noise_cert_policy(noise_cert_policy_js)?,
-        history_sync_admission: crate::history_sync_admission::JsHistorySyncAdmission::from_policies(
+        history_sync_admission:
+            crate::history_sync_admission::JsHistorySyncAdmission::from_policies(policies_js)?,
+        additional_static_media_hosts: crate::history_sync_admission::static_media_hosts(
             policies_js,
         )?,
-        additional_static_media_hosts: crate::history_sync_admission::static_media_hosts(policies_js)?,
         presence_policy: parse_presence_policy(policies_js)?,
     })
 }
