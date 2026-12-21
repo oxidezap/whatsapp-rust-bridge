@@ -3228,7 +3228,8 @@ pub(crate) struct NativeStoreOwnerInner {
 
 impl NativeStoreOwnerInner {
     fn release(&self) {
-        self.claimed.store(false, std::sync::atomic::Ordering::Release);
+        self.claimed
+            .store(false, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -3256,14 +3257,16 @@ impl NativeStoreOwner {
             }),
         }
     }
-
 }
 
 impl NativeStoreOwner {
     fn claim(
         &self,
     ) -> Result<
-        (Arc<dyn wacore::store::traits::Backend>, NativeStoreOwnerClaim),
+        (
+            Arc<dyn wacore::store::traits::Backend>,
+            NativeStoreOwnerClaim,
+        ),
         crate::errors::BridgeError,
     > {
         self.inner
