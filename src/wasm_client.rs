@@ -574,19 +574,37 @@ export interface ClientPolicies {
  *   verification; only an explicit `true` opts in. Anything else rejects the
  *   construction as invalid-argument.
  * @param policies Optional ninth argument. See ClientPolicies; existing calls may omit it.
- * @param store May also be a `NativeStoreOwner` instead of callbacks: clients created with the same owner share one in-WASM native backend across generations. Exactly one live client may hold an owner at a time.
  */
 export function createWhatsAppClient(
   transport_config: JsTransportCallbacks,
   http_config: JsHttpClientConfig,
   on_event?: WhatsAppEventHandler | null,
-  store?: JsStoreCallbacks | NativeStoreOwner | null,
+  store?: JsStoreCallbacks | null,
   cache_config?: CacheConfig | null,
   version?: readonly [number, number, number] | null,
   wanted_pre_key_count?: number | null,
   danger_skip_cert_chain_verify?: boolean | null,
   policies?: ClientPolicies | null,
 ): Promise<WasmWhatsAppClient>;
+
+/**
+ * Create a client whose backend is the socket-owned native store
+ * carried by `native_store_owner` instead of a JS store or a fresh
+ * ephemeral backend. Exactly one live client may hold an owner at a
+ * time; claiming an already-claimed owner rejects construction.
+ */
+export function createWhatsAppClientWithNativeStore(
+  native_store_owner: NativeStoreOwner,
+  transport_config: JsTransportCallbacks,
+  http_config: JsHttpClientConfig,
+  on_event?: WhatsAppEventHandler | null,
+  cache_config?: CacheConfig | null,
+  version?: readonly [number, number, number] | null,
+  wanted_pre_key_count?: number | null,
+  danger_skip_cert_chain_verify?: boolean | null,
+  policies?: ClientPolicies | null,
+): Promise<WasmWhatsAppClient>;
+
 
 /** Cache entry configuration. */
 export interface CacheEntryConfig {
@@ -2376,15 +2394,103 @@ pub async fn create_whatsapp_client(
     noise_cert_policy_js: Option<JsValue>,
     policies_js: Option<JsValue>,
 ) -> Result<WasmWhatsAppClient, crate::errors::BridgeError> {
-    // Validate the construction inputs before touching persistence or the
-    // client so a bad argument settles without storage callbacks firing.
-    let noise_cert_policy = parse_noise_cert_policy(noise_cert_policy_js.as_ref())?;
-    let history_sync_admission =
-        crate::history_sync_admission::JsHistorySyncAdmission::from_policies(policies_js.as_ref())?;
-    let additional_static_media_hosts =
-        crate::history_sync_admission::static_media_hosts(policies_js.as_ref())?;
-    let presence_policy = parse_presence_policy(policies_js.as_ref())?;
+    let policies = parse_client_policies(noise_cert_policy_js.as_ref(), policies_js.as_ref())?;
+    let backend: Arc<dyn wacore::store::traits::Backend> = match store {
+        Some(ref store_val) if !store_val.is_null() && !store_val.is_undefined() => {
+            js_backend::new_js_backend(js_backend::JsBackendHandles::from_js(store_val)?)
+        }
+        _ => {
+            info!("Using in-memory storage (no persistence)");
+            js_backend::new_in_memory_backend()
+        }
+    };
+    create_client_with_backend(
+        transport_config,
+        http_config,
+        on_event,
+        backend,
+        None,
+        cache_config_js,
+        version_js,
+        wanted_pre_key_count_js,
+        policies,
+    )
+    .await
+}
 
+/// Same construction as `createWhatsAppClient`, except the backend is
+/// the socket-owned native store carried by `native_store_owner`
+/// instead of a JS store or a fresh ephemeral backend. The owner is
+/// claimed for exactly this client's lifetime; claiming an owner a
+/// live client already holds is a construction error.
+#[wasm_bindgen(js_name = createWhatsAppClientWithNativeStore, skip_typescript)]
+#[allow(clippy::too_many_arguments)]
+pub async fn create_whatsapp_client_with_native_store(
+    native_store_owner: &NativeStoreOwner,
+    transport_config: JsValue,
+    http_config: JsValue,
+    on_event: Option<JsValue>,
+    cache_config_js: Option<JsValue>,
+    version_js: Option<JsValue>,
+    wanted_pre_key_count_js: Option<JsValue>,
+    noise_cert_policy_js: Option<JsValue>,
+    policies_js: Option<JsValue>,
+) -> Result<WasmWhatsAppClient, crate::errors::BridgeError> {
+    let policies = parse_client_policies(noise_cert_policy_js.as_ref(), policies_js.as_ref())?;
+    let (backend, guard) = native_store_owner.claim()?;
+    create_client_with_backend(
+        transport_config,
+        http_config,
+        on_event,
+        backend,
+        Some(guard),
+        cache_config_js,
+        version_js,
+        wanted_pre_key_count_js,
+        policies,
+    )
+    .await
+}
+
+struct ParsedClientPolicies {
+    noise_cert_policy: whatsapp_rust::handshake::NoiseCertPolicy,
+    history_sync_admission: Option<crate::history_sync_admission::JsHistorySyncAdmission>,
+    additional_static_media_hosts: Vec<whatsapp_rust::wacore::download::MediaHost>,
+    presence_policy: Option<whatsapp_rust::PresencePolicy>,
+}
+
+fn parse_client_policies(
+    noise_cert_policy_js: Option<&JsValue>,
+    policies_js: Option<&JsValue>,
+) -> Result<ParsedClientPolicies, crate::errors::BridgeError> {
+    Ok(ParsedClientPolicies {
+        noise_cert_policy: parse_noise_cert_policy(noise_cert_policy_js)?,
+        history_sync_admission: crate::history_sync_admission::JsHistorySyncAdmission::from_policies(
+            policies_js,
+        )?,
+        additional_static_media_hosts: crate::history_sync_admission::static_media_hosts(policies_js)?,
+        presence_policy: parse_presence_policy(policies_js)?,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn create_client_with_backend(
+    transport_config: JsValue,
+    http_config: JsValue,
+    on_event: Option<JsValue>,
+    backend: Arc<dyn wacore::store::traits::Backend>,
+    native_store_owner: Option<NativeStoreOwnerClaim>,
+    cache_config_js: Option<JsValue>,
+    version_js: Option<JsValue>,
+    wanted_pre_key_count_js: Option<JsValue>,
+    policies: ParsedClientPolicies,
+) -> Result<WasmWhatsAppClient, crate::errors::BridgeError> {
+    let ParsedClientPolicies {
+        noise_cert_policy,
+        history_sync_admission,
+        additional_static_media_hosts,
+        presence_policy,
+    } = policies;
     // The core owns runtime ports through Arc even on the local WASM executor.
     #[allow(clippy::arc_with_non_send_sync)]
     let base_runtime = Arc::new(wacore::runtime::CryptoRuntime::new(
@@ -2418,31 +2524,6 @@ pub async fn create_whatsapp_client(
         Arc<dyn wacore::runtime::Runtime>,
         Option<Arc<wacore::stats::AllocMeter>>,
     ) = (base_runtime, None);
-    // The existing `store` slot carries three mutually exclusive modes:
-    // a NativeStoreOwner instance (socket-owned native backend shared
-    // across generations inside WASM), a JsStoreCallbacks object (host
-    // store, unchanged), or absent/null (fresh ephemeral backend per
-    // client, unchanged). An owner backs at most one live client:
-    // claiming an already-claimed owner is a construction error.
-    let (backend, native_store_owner): (
-        Arc<dyn wacore::store::traits::Backend>,
-        Option<NativeStoreOwnerClaim>,
-    ) = match store.as_ref().filter(|v| !v.is_null() && !v.is_undefined()) {
-        Some(store_val) => match store_val.clone().dyn_into::<NativeStoreOwner>() {
-            Ok(owner) => {
-                let (backend, guard) = owner.claim()?;
-                (backend, Some(guard))
-            }
-            Err(val) => (
-                js_backend::new_js_backend(js_backend::JsBackendHandles::from_js(&val)?),
-                None,
-            ),
-        },
-        None => {
-            info!("Using in-memory storage (no persistence)");
-            (js_backend::new_in_memory_backend(), None)
-        }
-    };
     let transport_factory = JsTransportFactory::from_js(transport_config)?;
     let transport_callback_state = transport_factory.callback_state();
     let transport_factory = Arc::new(transport_factory) as Arc<dyn wacore::net::TransportFactory>;
