@@ -2617,6 +2617,7 @@ async fn create_client_with_backend(
         saver_handle: Rc::new(RefCell::new(Some(saver_handle))),
         run_handle: Rc::new(RefCell::new(None)),
         connection_handle: Rc::new(RefCell::new(None)),
+        connection_reader_done: Rc::new(RefCell::new(None)),
         connection_established: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         sync_worker_handle: Rc::new(RefCell::new(None)),
         _event_subscription: event_subscription,
@@ -2665,6 +2666,22 @@ mod native_store_owner_tests {
         drop(guard);
         assert!(owner.claim().is_err());
         drop(future_guard);
+        assert!(owner.claim().is_ok());
+    }
+
+    #[test]
+    fn reader_done_guard_releases_claim_before_signalling() {
+        let owner = NativeStoreOwner::new();
+        let (_backend, guard) = owner.claim().unwrap();
+        let (tx, rx) = async_channel::bounded(1);
+        let done_guard = ReaderDoneGuard {
+            claim: Some(guard),
+            done: tx,
+        };
+        drop(done_guard);
+        // The signal lands only after the claim clone is gone, so a
+        // teardown future joining it may reclaim immediately after.
+        assert!(rx.try_recv().is_ok());
         assert!(owner.claim().is_ok());
     }
 
@@ -3377,6 +3394,21 @@ impl Drop for NativeStoreOwnerClaim {
     }
 }
 
+/// Signals connection-reader completion after releasing its claim
+/// clone. Captured by the spawned reader task, so an abort or a normal
+/// exit both drop it exactly once and in that order.
+pub(crate) struct ReaderDoneGuard {
+    claim: Option<NativeStoreOwnerClaim>,
+    done: async_channel::Sender<()>,
+}
+
+impl Drop for ReaderDoneGuard {
+    fn drop(&mut self) {
+        drop(self.claim.take());
+        let _ = self.done.try_send(());
+    }
+}
+
 #[wasm_bindgen]
 impl NativeStoreOwner {
     #[wasm_bindgen(constructor)]
@@ -3444,6 +3476,9 @@ pub struct WasmWhatsAppClient {
     /// Spawned by `connect()` to read the single connection it established.
     /// Aborted on `Drop` for the same reason as `run_handle`.
     connection_handle: Rc<RefCell<Option<wacore::runtime::AbortHandle>>>,
+    /// Completion signal of the spawned connection reader, set by
+    /// `prepare_connect` and taken by teardown futures that join it.
+    connection_reader_done: Rc<RefCell<Option<async_channel::Receiver<()>>>>,
     /// Whether the manual `connect()` task completed its handshake. A pending
     /// handshake is aborted by the explicit disconnect barrier; an established
     /// reader is allowed to observe the core's normal shutdown.

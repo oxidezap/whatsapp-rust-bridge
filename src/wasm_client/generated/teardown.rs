@@ -16,6 +16,7 @@ impl WasmWhatsAppClient {
         let connection_established = self.connection_established.clone();
         let sync_worker_handle = self.sync_worker_handle.clone();
         let native_store_owner = self.native_store_owner.clone();
+        let connection_reader_done = self.connection_reader_done.clone();
         async move {
             let _native_store_owner_hold = &native_store_owner;
             match admission {
@@ -35,6 +36,9 @@ impl WasmWhatsAppClient {
                 abort_teardown_task(&connection_handle);
             }
             abort_teardown_task(&sync_worker_handle);
+            if let Some(reader_done) = connection_reader_done.borrow_mut().take() {
+                let _ = reader_done.recv().await;
+            }
             teardown_gate.complete();
             Ok(JsValue::UNDEFINED)
         }
@@ -60,6 +64,7 @@ impl WasmWhatsAppClient {
         let connection_handle = self.connection_handle.clone();
         let connection_established = self.connection_established.clone();
         let native_store_owner = self.native_store_owner.clone();
+        let connection_reader_done = self.connection_reader_done.clone();
         async move {
             let _native_store_owner_hold = &native_store_owner;
             match admission {
@@ -101,6 +106,9 @@ impl WasmWhatsAppClient {
                 detach_teardown_task(&connection_handle);
             } else {
                 abort_teardown_task(&connection_handle);
+            }
+            if let Some(reader_done) = connection_reader_done.borrow_mut().take() {
+                let _ = reader_done.recv().await;
             }
             teardown_gate.complete();
             Ok(JsValue::UNDEFINED)

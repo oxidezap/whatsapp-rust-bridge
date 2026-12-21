@@ -213,18 +213,31 @@ describe("the exported surface", () => {
     const gate = new Promise<void>(resolve => {
       releaseDisconnect = resolve;
     });
+    let disconnectEntered = false;
     const transport = {
-      connect() {},
+      connect(handle: { onConnected(): void }) {
+        handle.onConnected();
+      },
       send() {},
       async disconnect() {
+        disconnectEntered = true;
         await gate;
       },
     };
     const client = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
+    await client.connect();
     const disconnecting = client.disconnect();
-    // Freeing the wrapper must not release the claim while the admitted
-    // teardown future still holds the core client.
+    // Drive microtasks until the admitted teardown has actually entered
+    // the gated host disconnect callback: the claim must still be held
+    // at that point, not merely not yet polled.
+    for (let i = 0; i < 200 && !disconnectEntered; i++) await Promise.resolve();
+    expect(disconnectEntered).toBe(true);
+
+    // Freeing the wrapper while teardown is admitted must not release
+    // the claim: the replacement factory still rejects, naming its own
+    // parameter, even after a further microtask poll.
     client.free();
+    await Promise.resolve();
     const blocked = await createWhatsAppClientWithNativeStore(owner, transport, createHttp()).then(
       () => null,
       error => error,
@@ -232,6 +245,9 @@ describe("the exported surface", () => {
     expect((blocked as { kind?: string } | null)?.kind).toBe("invalid-argument");
     expect((blocked as { field?: string } | null)?.field).toBe("nativeStoreOwner");
 
+    // The supported barrier is awaiting the admitted disconnect itself:
+    // once it settles, reader and teardown guards are gone and the same
+    // owner backs the next generation deterministically.
     releaseDisconnect();
     expect(await settles(disconnecting, 15000)).toBe(true);
 
