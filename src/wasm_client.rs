@@ -2423,9 +2423,9 @@ pub async fn create_whatsapp_client(
 /// instead of a JS store or a fresh ephemeral backend. The owner is
 /// claimed for exactly this client's lifetime; claiming an owner a
 /// live client already holds is a construction error.
-#[wasm_bindgen(js_name = createWhatsAppClientWithNativeStore, skip_typescript)]
+#[wasm_bindgen(js_name = createWhatsAppClientWithNativeStore, skip_typescript, unchecked_return_type = "Promise<WasmWhatsAppClient>")]
 #[allow(clippy::too_many_arguments)]
-pub async fn create_whatsapp_client_with_native_store(
+pub fn create_whatsapp_client_with_native_store(
     native_store_owner: &NativeStoreOwner,
     transport_config: JsValue,
     http_config: JsValue,
@@ -2435,21 +2435,31 @@ pub async fn create_whatsapp_client_with_native_store(
     wanted_pre_key_count_js: Option<JsValue>,
     noise_cert_policy_js: Option<JsValue>,
     policies_js: Option<JsValue>,
-) -> Result<WasmWhatsAppClient, crate::errors::BridgeError> {
-    let policies = parse_client_policies(noise_cert_policy_js.as_ref(), policies_js.as_ref())?;
-    let (backend, guard) = native_store_owner.claim()?;
-    create_client_with_backend(
-        transport_config,
-        http_config,
-        on_event,
-        backend,
-        Some(guard),
-        cache_config_js,
-        version_js,
-        wanted_pre_key_count_js,
-        policies,
-    )
-    .await
+) -> js_sys::Promise {
+    // Claim synchronously, before any await: the guard moves into the
+    // future and into the client, so a failure anywhere below releases
+    // it on drop. The borrowed owner handle itself never crosses an
+    // await point.
+    let claimed = native_store_owner.claim();
+    wasm_bindgen_futures::future_to_promise(async move {
+        let (backend, guard) = claimed.map_err(JsValue::from)?;
+        let policies = parse_client_policies(noise_cert_policy_js.as_ref(), policies_js.as_ref())
+            .map_err(JsValue::from)?;
+        create_client_with_backend(
+            transport_config,
+            http_config,
+            on_event,
+            backend,
+            Some(guard),
+            cache_config_js,
+            version_js,
+            wanted_pre_key_count_js,
+            policies,
+        )
+        .await
+        .map(JsValue::from)
+        .map_err(JsValue::from)
+    })
 }
 
 struct ParsedClientPolicies {
@@ -2620,6 +2630,7 @@ async fn create_client_with_backend(
 #[cfg(test)]
 mod native_store_owner_tests {
     use super::*;
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn claim_blocks_second_live_claim_and_release_allows_next_generation() {
