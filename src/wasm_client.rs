@@ -2687,25 +2687,27 @@ mod native_store_owner_tests {
 
     #[test]
     async fn admitted_disconnect_future_retains_claim_until_it_settles() {
-        // The flush gate lives in the JS store callbacks the barrier
-        // fixture already proves run during disconnect on an idle
-        // client. All signals are local closures on the store object:
-        // `arm()` gates later flushes, `entered()` resolves when the
-        // gated flush is entered, `release()` opens the gate. Arming
-        // after creation keeps fixture setup flushes from hanging.
+        // Retention is decided before the teardown future ever polls:
+        // `prepare_disconnect` clones the claim synchronously and
+        // `future_to_promise` only schedules the future on a microtask.
+        // Parking the core shutdown is not needed to prove it, and on
+        // an idle client it cannot be parked on host callbacks anyway:
+        // the clean device state makes the core flush return without
+        // touching the store. So drop the wrapper in the same
+        // synchronous slice that created the promise, before any
+        // await can let the scheduled future run.
         let store = js_sys::eval(
-            "(() => { let armed = false; let releaseFlush = null; let signalEntered = null; const entered = new Promise(r => { signalEntered = r; }); const gate = new Promise(r => { releaseFlush = r; }); return { get: async () => null, set: async () => {}, delete: async () => {}, commitPatch: async () => {}, commitSnapshot: async () => {}, touchTcTokenSenderTimestamp: async () => {}, storeReceivedTcToken: async () => {}, flush: async () => { if (armed) { signalEntered(); await gate; } }, arm() { armed = true; }, entered: () => entered, release: () => releaseFlush() }; })()",
+            "({ get: async () => null, set: async () => {}, delete: async () => {}, commitPatch: async () => {}, commitSnapshot: async () => {}, touchTcTokenSenderTimestamp: async () => {}, storeReceivedTcToken: async () => {} })",
         )
         .unwrap();
         let transport = js_sys::eval("({connect(){},send(){},disconnect(){}})").unwrap();
         let http =
             js_sys::eval("({execute:async()=>{throw new Error('unexpected HTTP')}})").unwrap();
-        let store_for_client = store.clone();
         let mut client = create_whatsapp_client(
             transport,
             http,
             None,
-            Some(store_for_client),
+            Some(store),
             None,
             None,
             None,
@@ -2718,78 +2720,22 @@ mod native_store_owner_tests {
         let (_backend, guard) = owner.claim().unwrap();
         client.native_store_owner = Some(guard);
 
-        let arm: js_sys::Function = js_sys::Reflect::get(&store, &"arm".into())
-            .unwrap()
-            .dyn_into()
-            .unwrap();
-        arm.call0(&store).unwrap();
-
         let disconnecting = client.disconnect();
-        // Deadline only turns a never-entered gate into a clear failure;
-        // the entered promise itself is the deterministic checkpoint.
-        let entered_promise: js_sys::Promise = js_sys::Reflect::get(&store, &"entered".into())
-            .unwrap()
-            .dyn_into::<js_sys::Function>()
-            .unwrap()
-            .call0(&store)
-            .unwrap()
-            .dyn_into()
-            .unwrap();
-        let timeout_handle = js_sys::eval(
-            "(() => { let id; const promise = new Promise(r => { id = setTimeout(() => r('timeout'), 5000); }); return { promise, cancel: () => clearTimeout(id) }; })()",
-        )
-        .unwrap();
-        let timeout_promise: js_sys::Promise =
-            js_sys::Reflect::get(&timeout_handle, &"promise".into())
-                .unwrap()
-                .dyn_into()
-                .unwrap();
-        let entered = futures::future::select(
-            Box::pin(wasm_bindgen_futures::JsFuture::from(entered_promise)),
-            Box::pin(wasm_bindgen_futures::JsFuture::from(timeout_promise)),
-        )
-        .await;
-        if matches!(entered, futures::future::Either::Left(_)) {
-            // Entry won the race: cancel the deadline so no timer is
-            // left pending behind the settled test.
-            let cancel: js_sys::Function = js_sys::Reflect::get(&timeout_handle, &"cancel".into())
-                .unwrap()
-                .dyn_into()
-                .unwrap();
-            cancel.call0(&timeout_handle).unwrap();
-        }
-        let release = || {
-            let release_fn: js_sys::Function = js_sys::Reflect::get(&store, &"release".into())
-                .unwrap()
-                .dyn_into()
-                .unwrap();
-            release_fn.call0(&store).unwrap();
-        };
-        if matches!(entered, futures::future::Either::Right(_)) {
-            // Cleanup before failing: open the gate and let the admitted
-            // teardown settle so nothing is left hanging.
-            release();
-            let _ = wasm_bindgen_futures::JsFuture::from(disconnecting).await;
-            panic!("disconnect teardown never reached the gated flush");
-        }
-
+        drop(client);
         // The wrapper is gone, but the admitted future cloned the guard:
         // a second claim must still be rejected, naming this factory's
-        // own parameter. Removing that capture makes this succeed and
+        // own parameter. Removing that clone makes this succeed and
         // fails the test.
-        drop(client);
-        let blocked = owner.claim();
-        release();
-        wasm_bindgen_futures::JsFuture::from(disconnecting)
-            .await
-            .expect("admitted disconnect should settle after the flush gate opens");
-        match blocked {
+        match owner.claim() {
             Err(crate::errors::BridgeError::InvalidArgument { field, .. }) => {
                 assert_eq!(field, "nativeStoreOwner");
             }
             Err(_) => panic!("expected invalid-argument claim rejection"),
-            Ok(_) => panic!("expected claim to be retained by the pending teardown"),
+            Ok(_) => panic!("expected claim to be retained by the admitted teardown"),
         }
+        wasm_bindgen_futures::JsFuture::from(disconnecting)
+            .await
+            .expect("admitted disconnect should settle on an idle client");
         assert!(owner.claim().is_ok());
     }
 
