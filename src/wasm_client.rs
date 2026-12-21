@@ -2735,8 +2735,12 @@ mod native_store_owner_tests {
             .unwrap()
             .dyn_into()
             .unwrap();
+        let timeout_handle = js_sys::eval(
+            "(() => { let id; const promise = new Promise(r => { id = setTimeout(() => r('timeout'), 5000); }); return { promise, cancel: () => clearTimeout(id) }; })()",
+        )
+        .unwrap();
         let timeout_promise: js_sys::Promise =
-            js_sys::eval("new Promise(r => setTimeout(() => r('timeout'), 5000))")
+            js_sys::Reflect::get(&timeout_handle, &"promise".into())
                 .unwrap()
                 .dyn_into()
                 .unwrap();
@@ -2745,6 +2749,15 @@ mod native_store_owner_tests {
             Box::pin(wasm_bindgen_futures::JsFuture::from(timeout_promise)),
         )
         .await;
+        if matches!(entered, futures::future::Either::Left(_)) {
+            // Entry won the race: cancel the deadline so no timer is
+            // left pending behind the settled test.
+            let cancel: js_sys::Function = js_sys::Reflect::get(&timeout_handle, &"cancel".into())
+                .unwrap()
+                .dyn_into()
+                .unwrap();
+            cancel.call0(&timeout_handle).unwrap();
+        }
         let release = || {
             let release_fn: js_sys::Function = js_sys::Reflect::get(&store, &"release".into())
                 .unwrap()
