@@ -1,8 +1,8 @@
 import { describe, test, expect } from "bun:test";
 import { join } from "node:path";
 
-async function runFixture(name: string) {
-  const proc = Bun.spawn(["bun", "run", join(import.meta.dir, "fixtures", name)], {
+async function runFixture(name: string, args: string[] = []) {
+  const proc = Bun.spawn(["bun", "run", join(import.meta.dir, "fixtures", name), ...args], {
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -17,8 +17,12 @@ async function runFixture(name: string) {
 }
 
 describe("client teardown", () => {
-  test("free after logout enters core keeps the native owner until settle", async () => {
+  test("free after logout enters core does not crash", async () => {
     expect(await runFixture("teardown-logout-free.ts")).toBe("");
+  });
+
+  test("free after logout enters core keeps the native owner until settle", async () => {
+    expect(await runFixture("teardown-logout-free.ts", ["owner"])).toBe("");
   });
 
   test("free after a pending manual connect is safe", async () => {
