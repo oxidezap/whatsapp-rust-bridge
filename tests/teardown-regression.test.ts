@@ -17,7 +17,7 @@ async function runFixture(name: string) {
 }
 
 describe("client teardown", () => {
-  test("free after logout enters core does not crash", async () => {
+  test("free after logout enters core keeps the native owner until settle", async () => {
     expect(await runFixture("teardown-logout-free.ts")).toBe("");
   });
 
