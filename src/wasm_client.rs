@@ -587,6 +587,25 @@ export function createWhatsAppClient(
   policies?: ClientPolicies | null,
 ): Promise<WasmWhatsAppClient>;
 
+/**
+ * Create a client whose backend is the socket-owned native store
+ * carried by `native_store_owner` instead of a JS store or a fresh
+ * ephemeral backend. Exactly one live client may hold an owner at a
+ * time; claiming an already-claimed owner rejects construction.
+ */
+export function createWhatsAppClientWithNativeStore(
+  native_store_owner: NativeStoreOwner,
+  transport_config: JsTransportCallbacks,
+  http_config: JsHttpClientConfig,
+  on_event?: WhatsAppEventHandler | null,
+  cache_config?: CacheConfig | null,
+  version?: readonly [number, number, number] | null,
+  wanted_pre_key_count?: number | null,
+  danger_skip_cert_chain_verify?: boolean | null,
+  policies?: ClientPolicies | null,
+): Promise<WasmWhatsAppClient>;
+
+
 /** Cache entry configuration. */
 export interface CacheEntryConfig {
   ttlSecs?: number;
@@ -2375,15 +2394,114 @@ pub async fn create_whatsapp_client(
     noise_cert_policy_js: Option<JsValue>,
     policies_js: Option<JsValue>,
 ) -> Result<WasmWhatsAppClient, crate::errors::BridgeError> {
-    // Validate the construction inputs before touching persistence or the
-    // client so a bad argument settles without storage callbacks firing.
-    let noise_cert_policy = parse_noise_cert_policy(noise_cert_policy_js.as_ref())?;
-    let history_sync_admission =
-        crate::history_sync_admission::JsHistorySyncAdmission::from_policies(policies_js.as_ref())?;
-    let additional_static_media_hosts =
-        crate::history_sync_admission::static_media_hosts(policies_js.as_ref())?;
-    let presence_policy = parse_presence_policy(policies_js.as_ref())?;
+    let policies = parse_client_policies(noise_cert_policy_js.as_ref(), policies_js.as_ref())?;
+    let backend: Arc<dyn wacore::store::traits::Backend> = match store {
+        Some(ref store_val) if !store_val.is_null() && !store_val.is_undefined() => {
+            js_backend::new_js_backend(js_backend::JsBackendHandles::from_js(store_val)?)
+        }
+        _ => {
+            info!("Using in-memory storage (no persistence)");
+            js_backend::new_in_memory_backend()
+        }
+    };
+    create_client_with_backend(
+        transport_config,
+        http_config,
+        on_event,
+        backend,
+        None,
+        cache_config_js,
+        version_js,
+        wanted_pre_key_count_js,
+        policies,
+    )
+    .await
+}
 
+/// Same construction as `createWhatsAppClient`, except the backend is
+/// the socket-owned native store carried by `native_store_owner`
+/// instead of a JS store or a fresh ephemeral backend. The owner is
+/// claimed for exactly this client's lifetime; claiming an owner a
+/// live client already holds is a construction error.
+#[wasm_bindgen(js_name = createWhatsAppClientWithNativeStore, skip_typescript, unchecked_return_type = "Promise<WasmWhatsAppClient>")]
+#[allow(clippy::too_many_arguments)]
+pub fn create_whatsapp_client_with_native_store(
+    native_store_owner: &NativeStoreOwner,
+    transport_config: JsValue,
+    http_config: JsValue,
+    on_event: Option<JsValue>,
+    cache_config_js: Option<JsValue>,
+    version_js: Option<JsValue>,
+    wanted_pre_key_count_js: Option<JsValue>,
+    noise_cert_policy_js: Option<JsValue>,
+    policies_js: Option<JsValue>,
+) -> js_sys::Promise {
+    // Claim synchronously, before any await: the guard moves into the
+    // future and into the client, so a failure anywhere below releases
+    // it on drop. The borrowed owner handle itself never crosses an
+    // await point.
+    let claimed = native_store_owner.claim();
+    wasm_bindgen_futures::future_to_promise(async move {
+        let (backend, guard) = claimed.map_err(JsValue::from)?;
+        let policies = parse_client_policies(noise_cert_policy_js.as_ref(), policies_js.as_ref())
+            .map_err(JsValue::from)?;
+        create_client_with_backend(
+            transport_config,
+            http_config,
+            on_event,
+            backend,
+            Some(guard),
+            cache_config_js,
+            version_js,
+            wanted_pre_key_count_js,
+            policies,
+        )
+        .await
+        .map(JsValue::from)
+        .map_err(JsValue::from)
+    })
+}
+
+struct ParsedClientPolicies {
+    noise_cert_policy: whatsapp_rust::handshake::NoiseCertPolicy,
+    history_sync_admission: Option<crate::history_sync_admission::JsHistorySyncAdmission>,
+    additional_static_media_hosts: Vec<whatsapp_rust::wacore::download::MediaHost>,
+    presence_policy: Option<whatsapp_rust::PresencePolicy>,
+}
+
+fn parse_client_policies(
+    noise_cert_policy_js: Option<&JsValue>,
+    policies_js: Option<&JsValue>,
+) -> Result<ParsedClientPolicies, crate::errors::BridgeError> {
+    Ok(ParsedClientPolicies {
+        noise_cert_policy: parse_noise_cert_policy(noise_cert_policy_js)?,
+        history_sync_admission:
+            crate::history_sync_admission::JsHistorySyncAdmission::from_policies(policies_js)?,
+        additional_static_media_hosts: crate::history_sync_admission::static_media_hosts(
+            policies_js,
+        )?,
+        presence_policy: parse_presence_policy(policies_js)?,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn create_client_with_backend(
+    transport_config: JsValue,
+    http_config: JsValue,
+    on_event: Option<JsValue>,
+    backend: Arc<dyn wacore::store::traits::Backend>,
+    native_store_owner: Option<NativeStoreOwnerClaim>,
+    cache_config_js: Option<JsValue>,
+    version_js: Option<JsValue>,
+    wanted_pre_key_count_js: Option<JsValue>,
+    policies: ParsedClientPolicies,
+) -> Result<WasmWhatsAppClient, crate::errors::BridgeError> {
+    let ParsedClientPolicies {
+        noise_cert_policy,
+        history_sync_admission,
+        additional_static_media_hosts,
+        presence_policy,
+    } = policies;
     // The core owns runtime ports through Arc even on the local WASM executor.
     #[allow(clippy::arc_with_non_send_sync)]
     let base_runtime = Arc::new(wacore::runtime::CryptoRuntime::new(
@@ -2417,15 +2535,6 @@ pub async fn create_whatsapp_client(
         Arc<dyn wacore::runtime::Runtime>,
         Option<Arc<wacore::stats::AllocMeter>>,
     ) = (base_runtime, None);
-    let backend: Arc<dyn wacore::store::traits::Backend> = match store {
-        Some(ref store_val) if !store_val.is_null() && !store_val.is_undefined() => {
-            js_backend::new_js_backend(js_backend::JsBackendHandles::from_js(store_val)?)
-        }
-        _ => {
-            info!("Using in-memory storage (no persistence)");
-            js_backend::new_in_memory_backend()
-        }
-    };
     let transport_factory = JsTransportFactory::from_js(transport_config)?;
     let transport_callback_state = transport_factory.callback_state();
     let transport_factory = Arc::new(transport_factory) as Arc<dyn wacore::net::TransportFactory>;
@@ -2508,6 +2617,7 @@ pub async fn create_whatsapp_client(
         saver_handle: Rc::new(RefCell::new(Some(saver_handle))),
         run_handle: Rc::new(RefCell::new(None)),
         connection_handle: Rc::new(RefCell::new(None)),
+        connection_reader_done: Rc::new(RefCell::new(None)),
         connection_established: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         sync_worker_handle: Rc::new(RefCell::new(None)),
         _event_subscription: event_subscription,
@@ -2515,7 +2625,141 @@ pub async fn create_whatsapp_client(
         teardown_gate: Arc::new(TeardownGate::new()),
         teardown_kind: Arc::new(std::sync::atomic::AtomicU8::new(0)),
         alloc_meter,
+        native_store_owner,
     })
+}
+
+#[cfg(test)]
+mod native_store_owner_tests {
+    use super::*;
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    #[test]
+    fn claim_blocks_second_live_claim_and_release_allows_next_generation() {
+        let owner = NativeStoreOwner::new();
+        let (backend, guard) = owner.claim().unwrap();
+        assert!(Arc::ptr_eq(&backend, &owner.inner.backend));
+        // The blocked claim names the sibling factory's own parameter,
+        // never the original factory's `store` argument.
+        match owner.claim() {
+            Err(crate::errors::BridgeError::InvalidArgument { field, reason }) => {
+                assert_eq!(field, "nativeStoreOwner");
+                assert!(reason.contains("already backs a live client"), "{reason}");
+            }
+            Err(_) => panic!("expected invalid-argument claim rejection"),
+            Ok(_) => panic!("expected claim to be rejected while held"),
+        }
+        // Dropping the guard without a client (a construction that
+        // failed after claiming) releases the claim for the next try.
+        drop(guard);
+        let (backend2, _guard2) = owner.claim().unwrap();
+        assert!(Arc::ptr_eq(&backend2, &owner.inner.backend));
+    }
+
+    #[test]
+    fn cloned_guard_keeps_claim_after_wrapper_guard_drops() {
+        let owner = NativeStoreOwner::new();
+        let (_backend, guard) = owner.claim().unwrap();
+        // An admitted teardown future holds this clone after the
+        // wrapper's own guard is gone.
+        let future_guard = guard.clone();
+        drop(guard);
+        assert!(owner.claim().is_err());
+        drop(future_guard);
+        assert!(owner.claim().is_ok());
+    }
+
+    #[test]
+    fn reader_done_guard_releases_claim_before_signalling() {
+        let owner = NativeStoreOwner::new();
+        let (_backend, guard) = owner.claim().unwrap();
+        let (tx, rx) = async_channel::bounded(1);
+        let done_guard = ReaderDoneGuard {
+            claim: Some(guard),
+            done: tx,
+        };
+        drop(done_guard);
+        // The signal lands only after the claim clone is gone, so a
+        // teardown future joining it may reclaim immediately after.
+        assert!(rx.try_recv().is_ok());
+        assert!(owner.claim().is_ok());
+    }
+
+    #[test]
+    async fn admitted_disconnect_future_retains_claim_until_it_settles() {
+        // Retention is decided before the teardown future ever polls:
+        // `prepare_disconnect` clones the claim synchronously and
+        // `future_to_promise` only schedules the future on a microtask.
+        // Parking the core shutdown is not needed to prove it, and on
+        // an idle client it cannot be parked on host callbacks anyway:
+        // the clean device state makes the core flush return without
+        // touching the store. So drop the wrapper in the same
+        // synchronous slice that created the promise, before any
+        // await can let the scheduled future run.
+        let store = js_sys::eval(
+            "({ get: async () => null, set: async () => {}, delete: async () => {}, commitPatch: async () => {}, commitSnapshot: async () => {}, touchTcTokenSenderTimestamp: async () => {}, storeReceivedTcToken: async () => {} })",
+        )
+        .unwrap();
+        let transport = js_sys::eval("({connect(){},send(){},disconnect(){}})").unwrap();
+        let http =
+            js_sys::eval("({execute:async()=>{throw new Error('unexpected HTTP')}})").unwrap();
+        let mut client = create_whatsapp_client(
+            transport,
+            http,
+            None,
+            Some(store),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let owner = NativeStoreOwner::new();
+        let (_backend, guard) = owner.claim().unwrap();
+        client.native_store_owner = Some(guard);
+
+        let disconnecting = client.disconnect();
+        drop(client);
+        // The wrapper is gone, but the admitted future cloned the guard:
+        // a second claim must still be rejected, naming this factory's
+        // own parameter. Removing that clone makes this succeed and
+        // fails the test.
+        match owner.claim() {
+            Err(crate::errors::BridgeError::InvalidArgument { field, .. }) => {
+                assert_eq!(field, "nativeStoreOwner");
+            }
+            Err(_) => panic!("expected invalid-argument claim rejection"),
+            Ok(_) => panic!("expected claim to be retained by the admitted teardown"),
+        }
+        wasm_bindgen_futures::JsFuture::from(disconnecting)
+            .await
+            .expect("admitted disconnect should settle on an idle client");
+        assert!(owner.claim().is_ok());
+    }
+
+    #[test]
+    fn owners_are_isolated() {
+        let a = NativeStoreOwner::new();
+        let b = NativeStoreOwner::new();
+        let (backend_a, _guard_a) = a.claim().unwrap();
+        let (backend_b, _guard_b) = b.claim().unwrap();
+        assert!(!Arc::ptr_eq(&backend_a, &backend_b));
+    }
+
+    #[test]
+    fn terminal_drop_releases_the_backend() {
+        let weak;
+        {
+            let owner = NativeStoreOwner::new();
+            let (_backend, guard) = owner.claim().unwrap();
+            weak = Arc::downgrade(&owner.inner);
+            drop(guard);
+            drop(owner);
+        }
+        assert!(weak.upgrade().is_none());
+    }
 }
 
 #[cfg(test)]
@@ -3147,6 +3391,128 @@ impl TeardownGate {
     }
 }
 
+/// Socket-owned native backend. One owner per socket: every client
+/// generation created with it clones the same in-WASM backend, so the
+/// paired session survives transport-client free()/recreate cycles.
+/// The handle exposes no state accessor; dropping it (JS `free()` at
+/// socket end) drops the backend once the last client Arc is gone.
+/// Ownership contract: at most one live client may hold an owner at a
+/// time — claiming an already-claimed owner is a construction error,
+/// and the holding client's drop releases the claim. There is no
+/// token, registry, or cross-socket sharing mechanism.
+#[wasm_bindgen]
+pub struct NativeStoreOwner {
+    inner: Arc<NativeStoreOwnerInner>,
+}
+
+/// Shared inner state. The claim flag lives here, not on the JS-facing
+/// handle, so the holding client's drop can release it exactly once.
+pub(crate) struct NativeStoreOwnerInner {
+    backend: Arc<dyn wacore::store::traits::Backend>,
+    /// Live claim holders: the owning client plus any admitted
+    /// teardown/connect future that cloned the guard. The owner is
+    /// claimable only at zero; every guard drop decrements exactly once.
+    holders: std::sync::atomic::AtomicUsize,
+}
+
+impl NativeStoreOwnerInner {
+    fn release(&self) {
+        self.holders
+            .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
+/// RAII claim on an owner. A construction that fails after claiming
+/// drops the guard on the way out and releases the claim; the client
+/// holds the same guard, so its drop releases exactly once. Futures
+/// admitted by the client (teardown, connect) clone the guard, so the
+/// claim survives the wrapper's drop until that work itself drops.
+pub(crate) struct NativeStoreOwnerClaim {
+    inner: Arc<NativeStoreOwnerInner>,
+}
+
+impl Clone for NativeStoreOwnerClaim {
+    fn clone(&self) -> Self {
+        self.inner
+            .holders
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
+}
+
+impl Drop for NativeStoreOwnerClaim {
+    fn drop(&mut self) {
+        self.inner.release();
+    }
+}
+
+/// Signals connection-reader completion after releasing its claim
+/// clone. Captured by the spawned reader task, so an abort or a normal
+/// exit both drop it exactly once and in that order.
+pub(crate) struct ReaderDoneGuard {
+    claim: Option<NativeStoreOwnerClaim>,
+    done: async_channel::Sender<()>,
+}
+
+impl Drop for ReaderDoneGuard {
+    fn drop(&mut self) {
+        drop(self.claim.take());
+        let _ = self.done.try_send(());
+    }
+}
+
+#[wasm_bindgen]
+impl NativeStoreOwner {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(NativeStoreOwnerInner {
+                backend: crate::js_backend::new_in_memory_backend(),
+                holders: std::sync::atomic::AtomicUsize::new(0),
+            }),
+        }
+    }
+}
+
+impl Default for NativeStoreOwner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NativeStoreOwner {
+    fn claim(
+        &self,
+    ) -> Result<
+        (
+            Arc<dyn wacore::store::traits::Backend>,
+            NativeStoreOwnerClaim,
+        ),
+        crate::errors::BridgeError,
+    > {
+        self.inner
+            .holders
+            .compare_exchange(
+                0,
+                1,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .map_err(|_| crate::errors::BridgeError::InvalidArgument {
+                field: "nativeStoreOwner".into(),
+                reason: "native store owner already backs a live client".into(),
+            })?;
+        Ok((
+            self.inner.backend.clone(),
+            NativeStoreOwnerClaim {
+                inner: self.inner.clone(),
+            },
+        ))
+    }
+}
+
 /// Opaque handle to the WhatsApp client.
 /// `free()` consumes the handle and cancels pending operations as `not-connected`.
 /// Await `disconnect()` or `logout()` first when persistence must finish.
@@ -3170,6 +3536,9 @@ pub struct WasmWhatsAppClient {
     /// Spawned by `connect()` to read the single connection it established.
     /// Aborted on `Drop` for the same reason as `run_handle`.
     connection_handle: Rc<RefCell<Option<wacore::runtime::AbortHandle>>>,
+    /// Completion signal of the spawned connection reader, set by
+    /// `prepare_connect` and taken by teardown futures that join it.
+    connection_reader_done: Rc<RefCell<Option<async_channel::Receiver<()>>>>,
     /// Whether the manual `connect()` task completed its handshake. A pending
     /// handshake is aborted by the explicit disconnect barrier; an established
     /// reader is allowed to observe the core's normal shutdown.
@@ -3187,6 +3556,10 @@ pub struct WasmWhatsAppClient {
     raw_node_lease: Mutex<Option<whatsapp_rust::RawNodeLease>>,
     /// Core task allocation attribution; present only in diagnostics builds.
     alloc_meter: Option<Arc<wacore::stats::AllocMeter>>,
+    /// Claimed native-store owner, when this client was created through
+    /// one. The guard releases the claim when this field drops, after
+    /// which the same owner may back the next generation.
+    native_store_owner: Option<NativeStoreOwnerClaim>,
 }
 
 // The exported surface is split across per-domain child modules, each with
@@ -3221,6 +3594,9 @@ impl Drop for WasmWhatsAppClient {
     /// `disconnect()` or `logout()` before `free()` when they need the
     /// persistence and transport barrier.
     fn drop(&mut self) {
+        // The native-store claim guard field drops with this struct and
+        // releases the claim exactly once; the next generation may claim
+        // the same owner as soon as this handle is gone.
         self.client.cancel_operations();
         // A logout admitted before free owns the core connection until its
         // deregistration IQ and disconnect finish. Its future keeps the task

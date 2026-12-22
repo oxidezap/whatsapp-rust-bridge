@@ -20,7 +20,12 @@
 
 import { describe, test, expect, beforeAll } from "bun:test";
 import { readFileSync } from "node:fs";
-import { initWasmEngine, createWhatsAppClient } from "../dist/index.js";
+import {
+  initWasmEngine,
+  createWhatsAppClient,
+  createWhatsAppClientWithNativeStore,
+  NativeStoreOwner,
+} from "../dist/index.js";
 import { createHttp } from "./helpers.js";
 import * as ts from "../scripts/typescript-api";
 
@@ -167,6 +172,39 @@ describe("the exported surface", () => {
     } finally {
       client.free();
     }
+  }, 30000);
+
+  test("NativeStoreOwner drives the sibling factory and is rejected as a callbacks store", async () => {
+    const transport = { connect() {}, send() {}, disconnect() {} };
+    const owner = new NativeStoreOwner();
+    const first = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
+    try {
+      // A second live client on the same owner is a construction error.
+      const secondError = await createWhatsAppClientWithNativeStore(owner, transport, createHttp()).then(
+        () => null,
+        (error) => error,
+      );
+      expect((secondError as { kind?: string; field?: string } | null)?.kind).toBe("invalid-argument");
+      expect((secondError as { field?: string } | null)?.field).toBe("nativeStoreOwner");
+
+      // The owner is not a callbacks store: the original factory slot
+      // rejects it through the same validation as any malformed store,
+      // still naming its own `store` argument.
+      const slotError = await createWhatsAppClient(transport, createHttp(), null, owner as never).then(
+        () => null,
+        (error) => error,
+      );
+      expect((slotError as { kind?: string; field?: string } | null)?.kind).toBe("invalid-argument");
+      expect((slotError as { field?: string } | null)?.field).toBe("store");
+    } finally {
+      first.free();
+    }
+
+    // After the holding client is freed the same owner backs the next
+    // generation; freeing the owner handle itself is terminal.
+    const next = await createWhatsAppClientWithNativeStore(owner, transport, createHttp());
+    next.free();
+    owner.free();
   }, 30000);
 
   test("assertSessions settles once the core's offline-sync gate expires", async () => {

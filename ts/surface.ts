@@ -52,9 +52,10 @@ export { proto } from "./proto-namespace";
 import {
   initWasmEngine as _initWasmEngine,
   createWhatsAppClient as _createWhatsAppClient,
+  createWhatsAppClientWithNativeStore as _createWhatsAppClientWithNativeStore,
 } from "../pkg/whatsapp_rust_bridge.js";
 import type { WhatsAppEventHandler, JsTransportCallbacks, JsHttpClientConfig, JsStoreCallbacks, CacheConfig, ClientPolicies } from "../pkg/whatsapp_rust_bridge.js";
-import type { WasmWhatsAppClient } from "../pkg/whatsapp_rust_bridge.js";
+import type { NativeStoreOwner, WasmWhatsAppClient } from "../pkg/whatsapp_rust_bridge.js";
 
 // initWasmEngine and createWhatsAppClient need explicit typing
 // because they use skip_typescript in Rust for complex params.
@@ -76,3 +77,21 @@ export const createWhatsAppClient: (
   dangerSkipCertChainVerify?: boolean | null,
   policies?: ClientPolicies | null,
 ) => Promise<WasmWhatsAppClient> = _createWhatsAppClient as any;
+
+/**
+ * Same construction as `createWhatsAppClient`, except the backend is
+ * the socket-owned native store carried by `nativeStoreOwner` instead
+ * of a JS store or a fresh ephemeral backend. Exactly one live client
+ * may hold an owner at a time.
+ */
+export const createWhatsAppClientWithNativeStore: (
+  nativeStoreOwner: NativeStoreOwner,
+  transport: JsTransportCallbacks,
+  httpClient: JsHttpClientConfig,
+  onEvent?: WhatsAppEventHandler | null,
+  cache?: CacheConfig | null,
+  version?: readonly [number, number, number] | null,
+  wantedPreKeyCount?: number | null,
+  dangerSkipCertChainVerify?: boolean | null,
+  policies?: ClientPolicies | null,
+) => Promise<WasmWhatsAppClient> = _createWhatsAppClientWithNativeStore as any;

@@ -44,6 +44,8 @@ fn catalog() -> Vec<Teardown> {
                 parse_quote!(connection_handle),
                 parse_quote!(connection_established),
                 parse_quote!(sync_worker_handle),
+                parse_quote!(native_store_owner),
+                parse_quote!(connection_reader_done),
             ],
             tasks: vec![
                 Task {
@@ -74,6 +76,8 @@ fn catalog() -> Vec<Teardown> {
                 parse_quote!(run_handle),
                 parse_quote!(connection_handle),
                 parse_quote!(connection_established),
+                parse_quote!(native_store_owner),
+                parse_quote!(connection_reader_done),
             ],
             tasks: vec![
                 Task {
@@ -142,6 +146,7 @@ impl Teardown {
             #clone_gate
             #(#captures)*
             async move {
+                let _native_store_owner_hold = &native_store_owner;
                 match admission {
                     TeardownAdmission::Owner=>{#owner}
                     TeardownAdmission::Waiting(waiter)=>{let _=waiter.await;return #completion;}
@@ -154,6 +159,7 @@ impl Teardown {
                 // Close it after terminal shutdown so retained JS handles cannot keep run() alive.
                 transport_callback_state.close_event_streams();
                 #(#tasks)*
+                let reader_done=connection_reader_done.borrow_mut().take();if let Some(reader_done)=reader_done{let _=reader_done.recv().await;}
                 teardown_gate.complete();
                 Ok(JsValue::UNDEFINED)
             }
